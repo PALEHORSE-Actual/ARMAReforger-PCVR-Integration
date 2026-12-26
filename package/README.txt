@@ -1,0 +1,60 @@
+CVR - Arma Reforger in a VR headset, in real 3D and with head look
+PALEHORSE, version 0.6.1 (26 December 2026). Test version, not for public sharing yet.
+
+
+WHAT IT IS
+  CVR_Control.exe: the window. It checks what is needed, starts everything and holds the settings.
+  CVR_Viewer.exe: shows the game's monitor in the headset. The window starts it for you.
+  Neither touches the game itself. The picture is read from the monitor the way OBS does it, and head movement goes to
+  OpenTrack on this PC. Nothing goes online.
+
+
+WHAT YOU NEED
+  - Windows 10 or 11 and a headset that works with PC games: Pimax, or anything SteamVR, Meta Quest Link, Virtual Desktop
+    or Varjo supports. Only the Pimax 8KX has been tested so far.
+  - The game's monitor plugged into the same graphics card as the headset. 3840 x 2160 is best, 2560 x 1440 works.
+  - OpenTrack (free): https://github.com/opentrack/opentrack/releases
+  - PALEHORSE - VR MOD, in the game and on the server you join.
+
+
+FIRST START
+  1. Start your headset's own software and check that it shows the headset.
+  2. Open CVR_Control.exe. Work through the checks: a button next to a line fixes it, after asking you.
+  3. Press START. The headset picture starts, then the game opens.
+  4. In the game, sit down or stand still and press F6 for 3D. Look straight ahead and press "Centre view" if needed.
+  The first start measures the headset. The VR mod uses that from the next time 3D goes on (press F6 twice).
+
+
+BATTLEYE
+  BattlEye has not been asked about this program. Use it in single player or on your own server without BattlEye until then.
+
+
+IF SOMETHING IS WRONG
+  No headset found            Its own software must show it as connected. Try another entry under "Headset software".
+  Picture but no head look    OpenTrack must be tracking (see the checks).
+  Head look the wrong way     In OpenTrack: Options > Output, invert that axis.
+  Flat screen in the headset  A menu is open, or 3D is off: F6.
+  Picture lags                Lower "Render scale" or "Size", or set a frame limit of a third or half of the headset's rate.
+  Headset at 14 fps           It fell asleep. Pick it up.
+  Windows warns about the exe It is not signed. That is normal for a program nobody has bought a certificate for.
+  Anything else               Press "Save report" and send the file. It holds settings, versions and errors, but no player
+                              names, no server addresses and no Windows user name.
+
+
+KEYS (hold Ctrl + Alt)
+  R centre view    O stream view    T steady picture on/off    M next mode    P pause head movement
+  S swap eyes      Arrow keys: picture size and distance       Q stop the headset picture
+
+
+STREAMING
+  Open the stream view (needs a second monitor) and capture the window "CVR Pilot View" in OBS (Window Capture, method
+  "Windows 10 (1903 and up)") or Discord. It may sit behind other windows, but do not minimise it.
+  While 3D is off it shows everything on the game's monitor, also your desktop. Close it before you open anything private.
+
+
+FILES
+  CVR_Viewer.ini, CVR_Control.ini   settings
+  CVR_Viewer.log                    what happened last time
+  Reports\                          saved reports
+  The three .bat files start the viewer without the window.
+  The game's folder gets one file: profile\PalehorseVR\headset.cfg (what your headset shows, for the VR mod).

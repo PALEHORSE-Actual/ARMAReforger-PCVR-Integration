@@ -1,0 +1,13 @@
+# Built files: these go into a release, not into the code
+*.exe
+*.pdb
+*.res
+*.lib
+/out/
+
+# Made on each PC, may hold paths and settings of that PC
+CVR_Viewer.ini
+CVR_Control.ini
+*.log
+Reports/
+_backup/

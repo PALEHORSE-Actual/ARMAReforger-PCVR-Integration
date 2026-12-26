@@ -1,0 +1,5 @@
+CVR Viewer is compiled with the Khronos OpenXR headers (openxr.h, openxr_platform.h,
+openxr_platform_defines.h, openxr_loader_negotiation.h).
+Copyright 2017-2026 The Khronos Group Inc. SPDX-License-Identifier: Apache-2.0 OR MIT.
+https://github.com/KhronosGroup/OpenXR-SDK
+No other third-party code is included.

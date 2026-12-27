@@ -52,7 +52,7 @@
 #include <shlobj.h>
 #include "pcvr_shared.h"
 
-static const char* PCVR_VERSION = "0.6.2";
+static const char* PCVR_VERSION = "0.6.3";
 
 // -------------------------------------------------------------------------------------
 // Logging

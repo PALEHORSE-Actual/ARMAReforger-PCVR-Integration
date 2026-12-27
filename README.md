@@ -24,19 +24,21 @@ Two parts work together: **PCVR Viewer**, the Windows program on this page, and 
 - Windows 10 or 11
 - A headset that works with PC games: Pimax, or anything SteamVR, Meta Quest Link, Virtual Desktop or Varjo supports
 - The game's monitor plugged into the **same graphics card** as the headset. 3840 x 2160 is best, 2560 x 1440 works
-- [OpenTrack](https://github.com/opentrack/opentrack/releases) (free)
-- PALEHORSE - VR MOD, in the game and on the server you join. It is not on the Workshop yet
+- PALEHORSE - VR MOD on the server you join. Your game downloads it by itself
 
 ## Install
 
-1. Download the ZIP from **Releases** on the right side of this page.
-2. Extract it to any folder.
-3. Open `PCVR_Control.exe`. The program is not signed, so Windows may warn: **More info** > **Run anyway**.
+1. Download **PCVR Setup.exe** from **Releases** on the right side of this page.
+2. Open it and press **Install**. The program is not signed, so Windows may warn: **More info** > **Run anyway**.
+
+That is all. The setup also downloads and installs [OpenTrack](https://github.com/opentrack/opentrack) (free, 200 MB, passes your head movement to the game) if you don't have it, and sets it up. Your other OpenTrack profiles stay as they are.
+
+To remove it: Windows Settings > Apps > PALEHORSE PCVR. OpenTrack has its own entry there.
 
 ## Use
 
 1. Start your headset's own software and check that it shows the headset.
-2. Open `PCVR_Control.exe` and work through the checks. A button next to a line fixes it, after asking you.
+2. Open **PCVR Control** from the desktop or the Start menu. If a check is not OK, the button next to it fixes it, after asking you.
 3. Press **START**. The headset picture starts, then the game opens.
 4. In the game press **F6** for 3D. Look straight ahead and press **Centre view** if needed.
 
@@ -63,7 +65,7 @@ While 3D is off it shows everything on the game's monitor, **also your desktop**
 | Problem | Fix |
 |---|---|
 | No headset found | Its own software must show it as connected. Try another entry under "Headset software". |
-| Picture, but no head look | OpenTrack must be tracking, see the checks. |
+| Picture, but no head look | OpenTrack must be tracking, see the checks. If it is, restart the game. |
 | Head look goes the wrong way | OpenTrack: Options > Output, invert that axis. |
 | Flat screen in the headset | A menu is open, or 3D is off: F6. |
 | The picture lags | Lower "Render scale" or "Size", or set a frame limit. |
@@ -79,13 +81,14 @@ Needs [Zig](https://ziglang.org/download/) (built with 0.17.1). Nothing else to 
 - Windows: `build.bat`
 - Linux: `./build.sh`
 
-Both programs end up in the folder `out`.
+Both programs end up in the folder `out`. For the setup, install [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or later afterwards and run `ISCC.exe installer\pcvr.iss`.
 
 | Folder | What is in it |
 |---|---|
 | `src/pcvr_viewer.cpp` | The viewer: OpenXR, monitor capture, drawing, head movement to OpenTrack |
 | `src/pcvr_control.cpp` | The window: checks, start and stop, settings, report |
 | `src/pcvr_shared.h` | What the two programs tell each other |
+| `installer` | The setup: what it installs and how it gets OpenTrack |
 | `package` | The files that go next to the programs in a release |
 | `include/openxr` | OpenXR headers by The Khronos Group |
 

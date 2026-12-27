@@ -29,7 +29,7 @@
 #include "pcvr_shared.h"
 
 static const wchar_t* APP_TITLE = L"PCVR Control - PALEHORSE";
-static const char* APP_VERSION = "0.6.2";
+static const char* APP_VERSION = "0.6.3";
 static const wchar_t* MOD_GUID = L"6A8D57771419BE60";
 static const wchar_t* PROFILE_NAME = L"PALEHORSE VR.ini";
 static const wchar_t* OT_KEY = L"Software\\opentrack-2.3\\OrganizationDefaults";
@@ -154,10 +154,13 @@ static bool ChangeValues(const std::wstring& path, const Values& changes)
 
 static std::string RegText(HKEY root, const wchar_t* key, const wchar_t* name)
 {
-	wchar_t buf[4096];
-	DWORD size = sizeof buf;
-	if (RegGetValueW(root, key, name, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, buf, &size) != ERROR_SUCCESS) return std::string();
-	return Narrow(buf);
+	const DWORD how = RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY;
+	DWORD size = 0;
+	if (RegGetValueW(root, key, name, how, nullptr, nullptr, &size) != ERROR_SUCCESS) return std::string();
+	std::vector<wchar_t> buf(size / sizeof(wchar_t) + 2);
+	size = (DWORD)(buf.size() * sizeof(wchar_t));
+	if (RegGetValueW(root, key, name, how, nullptr, buf.data(), &size) != ERROR_SUCCESS) return std::string();
+	return Narrow(buf.data());
 }
 
 static bool SetRegText(const wchar_t* key, const wchar_t* name, const std::wstring& value)
@@ -234,6 +237,12 @@ struct Places
 				std::wstring p = KnownFolder(id) + L"\\opentrack\\opentrack.exe";
 				if (openTrackExe.empty() && Exists(p)) openTrackExe = p;
 			}
+		if (openTrackExe.empty())
+		{
+			// Installed somewhere else: OpenTrack's own entry in Windows' list of programs
+			std::wstring p = Widen(RegText(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{63F53541-A29E-4B53-825A-9B6F876A2BD6}_is1", L"InstallLocation"));
+			if (!p.empty() && Exists(p + L"opentrack.exe")) openTrackExe = p + L"opentrack.exe";
+		}
 
 		gameExe = Widen(Get(own, "game_exe"));
 		if (gameExe.empty()) gameExe = FindGame();
@@ -560,13 +569,43 @@ static void SaveOwn()
 // -------------------------------------------------------------------------------------
 enum OpenTrackState { OT_MISSING, OT_WRONG_PROFILE, OT_CLOSED, OT_IDLE, OT_TRACKING };
 
+// Does this profile take its input from the network, where the viewer sends the head movement?
+static bool TakesOurInput(const std::wstring& profile)
+{
+	std::string text;
+	return !profile.empty() && ReadAll(g_at.openTrackDir + L"\\" + profile, text) && text.find("tracker-dll=udp") != std::string::npos;
+}
+
+// OpenTrack's own list of games: <RS> program <US> profile, once for each game.
+// Takes our game out of the list and says which profile it had
+static std::wstring TakeGameOut(std::wstring& list)
+{
+	const wchar_t RS = 0x1e, US = 0x1f;
+	std::wstring rest, profile;
+	for (size_t at = 0; at < list.size();)
+	{
+		size_t end = list.find(RS, at);
+		if (end == std::wstring::npos) end = list.size();
+		std::wstring entry = list.substr(at, end - at);
+		at = end + 1;
+		size_t us = entry.find(US);
+		if (Lower(entry.substr(0, us)) == L"armareforgersteam.exe") profile = us == std::wstring::npos ? L"" : entry.substr(us + 1);
+		else if (!entry.empty()) rest += RS + entry;
+	}
+	list = rest;
+	return profile;
+}
+
 static bool StartsWithGame()
 {
-	DWORD size = 0;
-	std::string on = RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-detector-enabled");
-	std::string list = RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-list");
-	(void)size;
-	return on == "true" && Lower(Widen(list)).find(L"armareforgersteam.exe") != std::wstring::npos;
+	std::wstring list = Widen(RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-list"));
+	return RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-detector-enabled") == "true" && TakesOurInput(TakeGameOut(list));
+}
+
+static std::wstring SelectedProfile()
+{
+	std::string name = RegText(HKEY_CURRENT_USER, OT_KEY, L"settings-filename");
+	return name.empty() ? L"default.ini" : Widen(name);
 }
 
 static OpenTrackState LookAtOpenTrack()
@@ -575,10 +614,7 @@ static OpenTrackState LookAtOpenTrack()
 	bool open = FindProcess(L"opentrack.exe") != 0;
 	int port = (int)GetNum(g_viewer, "opentrack_port", 4242);
 	if (open && PortInUse(port)) return OT_TRACKING;
-	std::string profile = RegText(HKEY_CURRENT_USER, OT_KEY, L"settings-filename"), text;
-	bool ours = StartsWithGame();
-	if (!ours && (!ReadAll(g_at.openTrackDir + L"\\" + Widen(profile.empty() ? "default.ini" : profile), text) || text.find("tracker-dll=udp") == std::string::npos))
-		return OT_WRONG_PROFILE;
+	if (!StartsWithGame() && !TakesOurInput(SelectedProfile())) return OT_WRONG_PROFILE;
 	return open ? OT_IDLE : OT_CLOSED;
 }
 
@@ -588,29 +624,52 @@ static void OpenOpenTrack()
 		ShellExecuteW(g_wnd, L"open", g_at.openTrackExe.c_str(), nullptr, Parent(g_at.openTrackExe).c_str(), SW_SHOWMINNOACTIVE);
 }
 
+// The game looks for head tracking only while it starts. OpenTrack writes down where to find it when it tracks for the
+// first time, which can be too late for the first game. So the same entries are made here, unless there are any already.
+static void LetTheGameFindOpenTrack()
+{
+	std::wstring dir = Parent(g_at.openTrackExe) + L"\\modules\\";
+	if (!Exists(dir + L"NPClient64.dll")) return;
+	for (auto& c : dir) if (c == L'\\') c = L'/';
+	const wchar_t* keys[] = {L"Software\\NaturalPoint\\NATURALPOINT\\NPClient Location", L"Software\\Freetrack\\FreetrackClient"};
+	for (const wchar_t* key : keys)
+		if (RegText(HKEY_CURRENT_USER, key, L"Path").empty()) SetRegText(key, L"Path", dir);
+}
+
+enum SetUpResult { SET_UP_OK, SET_UP_FAILED, SET_UP_OPENTRACK_OPEN, SET_UP_NO_OPENTRACK };
+
+static SetUpResult DoSetUpOpenTrack()
+{
+	if (g_at.openTrackExe.empty()) return SET_UP_NO_OPENTRACK;
+	if (FindProcess(L"opentrack.exe")) return SET_UP_OPENTRACK_OPEN; // it would write its old settings back
+	// A profile that already takes its input from the network is kept: first the game's own, then the selected one
+	std::wstring list = Widen(RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-list")), profile = TakeGameOut(list);
+	if (!TakesOurInput(profile)) profile = SelectedProfile();
+	if (!TakesOurInput(profile)) profile = PROFILE_NAME;
+	bool ours = profile == PROFILE_NAME;
+	if (ours)
+	{
+		CreateDirectoryW(g_at.openTrackDir.c_str(), nullptr);
+		std::wstring file = g_at.openTrackDir + L"\\" + PROFILE_NAME;
+		if (!Exists(file) && !WriteAll(file, "[modules]\r\ntracker-dll=udp\r\nfilter-dll=\r\nprotocol-dll=freetrack\r\n\r\n"
+			"[opentrack-ui]\r\ncenter-at-startup=false\r\nkeycode-center=\r\nkeycode-zero=\r\n")) return SET_UP_FAILED;
+	}
+	list += std::wstring(1, (wchar_t)0x1e) + L"ArmaReforgerSteam.exe" + std::wstring(1, (wchar_t)0x1f) + profile;
+	if (!SetRegText(OT_KEY, L"executable-list", list) || !SetRegText(OT_KEY, L"executable-detector-enabled", L"true") ||
+		!SetRegText(OT_KEY, L"settings-filename", profile)) return SET_UP_FAILED;
+	LetTheGameFindOpenTrack();
+	// Our profile passes the head angles on as they are, so the mod must not turn one round
+	if (ours && !FindProcess(L"ArmaReforgerSteam.exe") && Exists(g_at.modCfg))
+		ChangeValues(g_at.modCfg, {{"head_yaw_sign", "1"}, {"head_pitch_sign", "1"}, {"head_roll_sign", "1"}});
+	return SET_UP_OK;
+}
+
 static void SetUpOpenTrack()
 {
 	if (FindProcess(L"opentrack.exe")) { Tell(L"Close OpenTrack first, then press Set up again."); return; }
-	if (!Ask(L"This adds a profile called \"PALEHORSE VR\" to OpenTrack and tells OpenTrack to start tracking by itself when Arma Reforger runs.\n\n"
-		L"Your other OpenTrack profiles are not changed. Go ahead?")) return;
-	CreateDirectoryW(g_at.openTrackDir.c_str(), nullptr);
-	std::wstring file = g_at.openTrackDir + L"\\" + PROFILE_NAME;
-	if (!Exists(file) && !WriteAll(file, "[modules]\r\ntracker-dll=udp\r\nfilter-dll=\r\nprotocol-dll=freetrack\r\n\r\n"
-		"[opentrack-ui]\r\ncenter-at-startup=false\r\nkeycode-center=\r\nkeycode-zero=\r\n"))
-	{
-		Tell(L"The profile could not be written to " + g_at.openTrackDir);
-		return;
-	}
-	// OpenTrack's own list of games: <RS> program <US> profile
-	std::wstring list = Widen(RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-list"));
-	if (Lower(list).find(L"armareforgersteam.exe") == std::wstring::npos)
-		list += std::wstring(1, (wchar_t)0x1e) + L"ArmaReforgerSteam.exe" + std::wstring(1, (wchar_t)0x1f) + PROFILE_NAME;
-	bool ok = SetRegText(OT_KEY, L"executable-list", list) && SetRegText(OT_KEY, L"executable-detector-enabled", L"true") &&
-		SetRegText(OT_KEY, L"settings-filename", PROFILE_NAME);
-	// This profile passes the head angles on as they are, so the mod must not turn one round
-	if (!g_gameRunning && Exists(g_at.modCfg))
-		ChangeValues(g_at.modCfg, {{"head_yaw_sign", "1"}, {"head_pitch_sign", "1"}, {"head_roll_sign", "1"}});
-	Tell(ok ? L"Done. OpenTrack now starts tracking when the game runs." : L"OpenTrack's settings could not be changed.");
+	if (!Ask(L"This tells OpenTrack to take your head movement from the headset and to start tracking by itself when Arma Reforger runs. "
+		L"If needed it adds a profile called \"PALEHORSE VR\".\n\nYour other OpenTrack profiles are not changed. Go ahead?")) return;
+	Tell(DoSetUpOpenTrack() == SET_UP_OK ? L"Done. OpenTrack now starts tracking when the game runs." : L"OpenTrack's settings could not be changed.");
 }
 
 // -------------------------------------------------------------------------------------
@@ -1106,9 +1165,18 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
 	return DefWindowProcW(h, m, w, l);
 }
 
-int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int)
 {
 	g_inst = inst;
+	// For the installer: no window, no questions, the result is the exit code
+	if (args && wcsstr(args, L"--set-up-opentrack"))
+	{
+		g_at.Find(Values(), Values());
+		g_own = ReadValues(g_at.ownIni);
+		g_viewer = ReadValues(g_at.viewerIni);
+		g_at.Find(g_own, g_viewer);
+		return DoSetUpOpenTrack();
+	}
 	HANDLE once = CreateMutexW(nullptr, FALSE, L"Local\\PALEHORSE_PCVR_Control");
 	if (once && GetLastError() == ERROR_ALREADY_EXISTS)
 	{
@@ -1124,7 +1192,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
 	c.cbSize = sizeof c;
 	c.lpfnWndProc = Proc; c.hInstance = inst; c.lpszClassName = L"PCVR_Control";
 	c.hCursor = LoadCursorW(nullptr, (LPCWSTR)IDC_ARROW);
-	c.hIcon = LoadIconW(nullptr, (LPCWSTR)IDI_APPLICATION);
+	c.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
 	c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
 	RegisterClassExW(&c);
 

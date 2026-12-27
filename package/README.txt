@@ -1,5 +1,5 @@
 PCVR - Arma Reforger in a VR headset, in real 3D and with head look
-PALEHORSE, version 0.6.2 (27 December 2026). Test version, not for public sharing yet.
+PALEHORSE, version 0.6.3 (27 December 2026). Test version, not for public sharing yet.
 
 
 WHAT IT IS
@@ -13,13 +13,13 @@ WHAT YOU NEED
   - Windows 10 or 11 and a headset that works with PC games: Pimax, or anything SteamVR, Meta Quest Link, Virtual Desktop
     or Varjo supports. Only the Pimax 8KX has been tested so far.
   - The game's monitor plugged into the same graphics card as the headset. 3840 x 2160 is best, 2560 x 1440 works.
-  - OpenTrack (free): https://github.com/opentrack/opentrack/releases
-  - PALEHORSE - VR MOD, in the game and on the server you join.
+  - OpenTrack (free). PCVR Setup installs it and sets it up: https://github.com/opentrack/opentrack/releases
+  - PALEHORSE - VR MOD on the server you join. Your game downloads it by itself.
 
 
 FIRST START
   1. Start your headset's own software and check that it shows the headset.
-  2. Open PCVR_Control.exe. Work through the checks: a button next to a line fixes it, after asking you.
+  2. Open PCVR Control. If a check is not OK, the button next to it fixes it, after asking you.
   3. Press START. The headset picture starts, then the game opens.
   4. In the game, sit down or stand still and press F6 for 3D. Look straight ahead and press "Centre view" if needed.
   The first start measures the headset. The VR mod uses that from the next time 3D goes on (press F6 twice).
@@ -31,7 +31,7 @@ BATTLEYE
 
 IF SOMETHING IS WRONG
   No headset found            Its own software must show it as connected. Try another entry under "Headset software".
-  Picture but no head look    OpenTrack must be tracking (see the checks).
+  Picture but no head look    OpenTrack must be tracking (see the checks). If it is, restart the game.
   Head look the wrong way     In OpenTrack: Options > Output, invert that axis.
   Flat screen in the headset  A menu is open, or 3D is off: F6.
   Picture lags                Lower "Render scale" or "Size", or set a frame limit of a third or half of the headset's rate.
@@ -56,5 +56,4 @@ FILES
   PCVR_Viewer.ini, PCVR_Control.ini   settings
   PCVR_Viewer.log                    what happened last time
   Reports\                          saved reports
-  The three .bat files start the viewer without the window.
   The game's folder gets one file: profile\PalehorseVR\headset.cfg (what your headset shows, for the VR mod).

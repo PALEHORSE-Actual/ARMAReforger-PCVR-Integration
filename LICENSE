@@ -1,9 +1,9 @@
-CVR VIEWER - LICENCE
+PCVR VIEWER - LICENCE
 Authors: PALEHORSE, with Claude (Anthropic's AI assistant)
-Licence version: 1.0 - applies to this release of the CVR Viewer.
+Licence version: 1.0 - applies to this release of the PCVR Viewer.
 
 1. WHAT THIS LICENCE COVERS
-This licence covers the CVR Viewer: the programs CVR_Viewer.exe and CVR_Control.exe, their source code, and the scripts in this repository ("the software").
+This licence covers the PCVR Viewer: the programs PCVR_Viewer.exe and PCVR_Control.exe, their source code, and the scripts in this repository ("the software").
 - The software contains no third-party models, sounds or images.
 - The OpenXR headers in include/openxr are by The Khronos Group Inc. and stay under their own licence (Apache-2.0 or MIT, see THIRD_PARTY_NOTICES.txt and the folder licences).
 - Software it works with (OpenTrack, SteamVR, Pimax Play and the like) is not part of it and stays under its own licences.
@@ -20,9 +20,9 @@ This licence covers the CVR Viewer: the programs CVR_Viewer.exe and CVR_Control.
 3. BUILDING ON THE WORK
 You may read the code and learn from it, change it, build on it, use parts of it in your own projects, and publish what you make, provided that:
 a) you credit the original work in your readme or description and in your project's credits or licence file, with a link to this repository. For example:
-   "Based on the CVR Viewer by PALEHORSE, made with Claude (Anthropic) - <link to this repository>";
+   "Based on the PCVR Viewer by PALEHORSE, made with Claude (Anthropic) - <link to this repository>";
 b) you do not claim the software, or the parts of it you used, as your own work. Your own changes and additions are yours; say which parts came from here and that you changed them;
-c) you do not present your version as the original CVR Viewer, or as made or endorsed by me;
+c) you do not present your version as the original PCVR Viewer, or as made or endorsed by me;
 d) your project is free and non-commercial (section 2);
 e) anything you publish that contains code or scripts from here carries these same conditions (credit, free and non-commercial, section 5), so they also apply to anyone who builds on your version. Include this licence, or a link to it, with your project;
 f) you do not give, license or make your version available to WCS (section 5).
@@ -33,7 +33,7 @@ You may also suggest changes through issues or pull requests on this repository.
 - Copying code from here without crediting us, or claiming it as your own work, is a breach of this licence and is not permitted.
 
 5. EXCLUDED
-- WCS (the WCS mod team and its mods) is refused access to this version and every version of the CVR Viewer and of all my mods. Section 3 does not apply to WCS. WCS may not use, install, run, edit, build on, depend on, include, or make anything from any part of them.
+- WCS (the WCS mod team and its mods) is refused access to this version and every version of the PCVR Viewer and of all my mods. Section 3 does not apply to WCS. WCS may not use, install, run, edit, build on, depend on, include, or make anything from any part of them.
 
 6. GENERAL
 - The software is provided as is, with no warranty. I am not responsible for problems it causes with your PC, headset, screens, other software, games, game accounts or saves.

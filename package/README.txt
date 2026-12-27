@@ -1,10 +1,10 @@
-CVR - Arma Reforger in a VR headset, in real 3D and with head look
-PALEHORSE, version 0.6.1 (26 December 2026). Test version, not for public sharing yet.
+PCVR - Arma Reforger in a VR headset, in real 3D and with head look
+PALEHORSE, version 0.6.2 (27 December 2026). Test version, not for public sharing yet.
 
 
 WHAT IT IS
-  CVR_Control.exe: the window. It checks what is needed, starts everything and holds the settings.
-  CVR_Viewer.exe: shows the game's monitor in the headset. The window starts it for you.
+  PCVR_Control.exe: the window. It checks what is needed, starts everything and holds the settings.
+  PCVR_Viewer.exe: shows the game's monitor in the headset. The window starts it for you.
   Neither touches the game itself. The picture is read from the monitor the way OBS does it, and head movement goes to
   OpenTrack on this PC. Nothing goes online.
 
@@ -19,7 +19,7 @@ WHAT YOU NEED
 
 FIRST START
   1. Start your headset's own software and check that it shows the headset.
-  2. Open CVR_Control.exe. Work through the checks: a button next to a line fixes it, after asking you.
+  2. Open PCVR_Control.exe. Work through the checks: a button next to a line fixes it, after asking you.
   3. Press START. The headset picture starts, then the game opens.
   4. In the game, sit down or stand still and press F6 for 3D. Look straight ahead and press "Centre view" if needed.
   The first start measures the headset. The VR mod uses that from the next time 3D goes on (press F6 twice).
@@ -47,14 +47,14 @@ KEYS (hold Ctrl + Alt)
 
 
 STREAMING
-  Open the stream view (needs a second monitor) and capture the window "CVR Pilot View" in OBS (Window Capture, method
+  Open the stream view (needs a second monitor) and capture the window "PCVR Pilot View" in OBS (Window Capture, method
   "Windows 10 (1903 and up)") or Discord. It may sit behind other windows, but do not minimise it.
   While 3D is off it shows everything on the game's monitor, also your desktop. Close it before you open anything private.
 
 
 FILES
-  CVR_Viewer.ini, CVR_Control.ini   settings
-  CVR_Viewer.log                    what happened last time
+  PCVR_Viewer.ini, PCVR_Control.ini   settings
+  PCVR_Viewer.log                    what happened last time
   Reports\                          saved reports
   The three .bat files start the viewer without the window.
   The game's folder gets one file: profile\PalehorseVR\headset.cfg (what your headset shows, for the VR mod).

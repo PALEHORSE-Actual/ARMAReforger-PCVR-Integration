@@ -3,11 +3,11 @@ Arma Reforger PCVR integration. Allows your headset to be used in game, in stere
 No current VR controller integration, no plans to add it yet either.
 PCVR only, as I've no idea how to integrate it with PSVR. (Sorry :c)
 
-Two parts work together: **CVR Viewer**, the Windows program on this page, and the mod **PALEHORSE - VR MOD** in the game.
+Two parts work together: **PCVR Viewer**, the Windows program on this page, and the mod **PALEHORSE - VR MOD** in the game.
 
-![CVR Control](docs/cvr-control.png)
+![PCVR Control](docs/pcvr-control.png)
 
-- The VR mod draws one picture per eye on your monitor. CVR Viewer shows that picture in the headset, each half to its own eye.
+- The VR mod draws one picture per eye on your monitor. PCVR Viewer shows that picture in the headset, each half to its own eye.
 - Your head movement goes to OpenTrack, and from there into the game.
 - The headset is measured by itself, so there are no numbers to look up for your model.
 - No injection: the viewer reads the monitor the way OBS does. It does not touch the game's files or memory, and nothing goes online.
@@ -31,12 +31,12 @@ Two parts work together: **CVR Viewer**, the Windows program on this page, and t
 
 1. Download the ZIP from **Releases** on the right side of this page.
 2. Extract it to any folder.
-3. Open `CVR_Control.exe`. The program is not signed, so Windows may warn: **More info** > **Run anyway**.
+3. Open `PCVR_Control.exe`. The program is not signed, so Windows may warn: **More info** > **Run anyway**.
 
 ## Use
 
 1. Start your headset's own software and check that it shows the headset.
-2. Open `CVR_Control.exe` and work through the checks. A button next to a line fixes it, after asking you.
+2. Open `PCVR_Control.exe` and work through the checks. A button next to a line fixes it, after asking you.
 3. Press **START**. The headset picture starts, then the game opens.
 4. In the game press **F6** for 3D. Look straight ahead and press **Centre view** if needed.
 
@@ -55,7 +55,7 @@ The first start measures the headset. The mod uses that from the next time 3D go
 
 ## Streaming
 
-**Open stream view** shows a normal flat picture in a window on your second monitor. Capture the window "CVR Pilot View" in OBS or Discord. Do not minimise it.
+**Open stream view** shows a normal flat picture in a window on your second monitor. Capture the window "PCVR Pilot View" in OBS or Discord. Do not minimise it.
 While 3D is off it shows everything on the game's monitor, **also your desktop**.
 
 ## Troubleshooting
@@ -83,9 +83,9 @@ Both programs end up in the folder `out`.
 
 | Folder | What is in it |
 |---|---|
-| `src/cvr_viewer.cpp` | The viewer: OpenXR, monitor capture, drawing, head movement to OpenTrack |
-| `src/cvr_control.cpp` | The window: checks, start and stop, settings, report |
-| `src/cvr_shared.h` | What the two programs tell each other |
+| `src/pcvr_viewer.cpp` | The viewer: OpenXR, monitor capture, drawing, head movement to OpenTrack |
+| `src/pcvr_control.cpp` | The window: checks, start and stop, settings, report |
+| `src/pcvr_shared.h` | What the two programs tell each other |
 | `package` | The files that go next to the programs in a release |
 | `include/openxr` | OpenXR headers by The Khronos Group |
 

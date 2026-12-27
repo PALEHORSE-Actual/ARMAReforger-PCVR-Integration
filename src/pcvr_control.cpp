@@ -1,8 +1,8 @@
 // =====================================================================================
-// CVR Control - PALEHORSE
+// PCVR Control - PALEHORSE
 //
-// The window for CVR Viewer and the VR mod: checks what is needed, starts everything, holds the settings.
-// The headset picture itself is made by CVR_Viewer.exe next to it, which runs as a separate program.
+// The window for PCVR Viewer and the VR mod: checks what is needed, starts everything, holds the settings.
+// The headset picture itself is made by PCVR_Viewer.exe next to it, which runs as a separate program.
 //
 // It never touches the game's process or memory, sends nothing over the network, and changes a file or an OpenTrack
 // setting only after asking. Windows' own choice of headset software is not changed.
@@ -26,10 +26,10 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "cvr_shared.h"
+#include "pcvr_shared.h"
 
-static const wchar_t* APP_TITLE = L"CVR Control - PALEHORSE";
-static const char* APP_VERSION = "0.6.1";
+static const wchar_t* APP_TITLE = L"PCVR Control - PALEHORSE";
+static const char* APP_VERSION = "0.6.2";
 static const wchar_t* MOD_GUID = L"6A8D57771419BE60";
 static const wchar_t* PROFILE_NAME = L"PALEHORSE VR.ini";
 static const wchar_t* OT_KEY = L"Software\\opentrack-2.3\\OrganizationDefaults";
@@ -217,8 +217,8 @@ struct Places
 		wchar_t path[MAX_PATH * 2];
 		GetModuleFileNameW(nullptr, path, MAX_PATH * 2);
 		dir = Parent(path);
-		viewerExe = dir + L"\\CVR_Viewer.exe"; viewerIni = dir + L"\\CVR_Viewer.ini"; viewerLog = dir + L"\\CVR_Viewer.log";
-		ownIni = dir + L"\\CVR_Control.ini";
+		viewerExe = dir + L"\\PCVR_Viewer.exe"; viewerIni = dir + L"\\PCVR_Viewer.ini"; viewerLog = dir + L"\\PCVR_Viewer.log";
+		ownIni = dir + L"\\PCVR_Control.ini";
 		std::wstring docs = KnownFolder(FOLDERID_Documents);
 		std::wstring profile = Widen(Get(viewer, "game_profile"));
 		if (profile.empty()) profile = docs + L"\\My Games\\ArmaReforger\\profile";
@@ -467,7 +467,7 @@ static void Build()
 	Combo(168, 605, 116, ID_STREAM_WIDTH, {L"1280 x 720", L"1600 x 900", L"1920 x 1080"});
 	Label(L"Calm head movement", 300, 609, 136);
 	Slide(436, 609, 98, ID_CALM, 0, 100, L" %");
-	Label(L"In OBS or Discord: capture the window \"CVR Pilot View\". Do not minimise it.", 24, 636, 572);
+	Label(L"In OBS or Discord: capture the window \"PCVR Pilot View\". Do not minimise it.", 24, 636, 572);
 
 	Button(L"Centre view", 12, 670, 140, ID_CENTRE);
 	g_testButton = Button(L"Test picture", 164, 670, 140, ID_TEST);
@@ -519,7 +519,7 @@ static void SaveModControls()
 	if (g_gameRunning || !Exists(g_at.modCfg)) return;
 	if (!g_backedUp)
 	{
-		CopyFileW(g_at.modCfg.c_str(), (g_at.modCfg + L".bak-cvr-control").c_str(), FALSE);
+		CopyFileW(g_at.modCfg.c_str(), (g_at.modCfg + L".bak-pcvr-control").c_str(), FALSE);
 		g_backedUp = true;
 	}
 	wchar_t limit[16] = L"";
@@ -547,7 +547,7 @@ static void SaveViewerControls()
 		{"runtime", run > 0 && run < (int)g_runtimes.size() ? g_runtimes[run] : ""}};
 	if (!ChangeValues(g_at.viewerIni, v)) g_lastError = L"The viewer's settings could not be saved. Is the folder write-protected?";
 	g_viewer = ReadValues(g_at.viewerIni);
-	if (g_link.Alive()) InterlockedOr(&g_link.d->command, CVR_CMD_RELOAD);
+	if (g_link.Alive()) InterlockedOr(&g_link.d->command, PCVR_CMD_RELOAD);
 }
 
 static void SaveOwn()
@@ -659,7 +659,7 @@ static void MakeBorderless()
 	if (p.empty() || !ReadAll(p, text) || !WordAfter(text, "WindowMode ", a, b)) return;
 	if (!Ask(L"This changes the game's window mode to Borderless in its settings file. A copy of the old file is kept next to it.\n\nGo ahead?")) return;
 	text.replace(a, b - a, "BORDERLESS");
-	if (!CopyFileW(p.c_str(), (p + L".bak-cvr-control").c_str(), FALSE) || !WriteAll(p, text)) Tell(L"The game's settings file could not be changed.");
+	if (!CopyFileW(p.c_str(), (p + L".bak-pcvr-control").c_str(), FALSE) || !WriteAll(p, text)) Tell(L"The game's settings file could not be changed.");
 }
 
 // -------------------------------------------------------------------------------------
@@ -674,19 +674,19 @@ static bool ViewerRunning()
 static bool StartViewer(const wchar_t* mode)
 {
 	g_lastError.clear();
-	if (!Exists(g_at.viewerExe)) { g_lastError = L"CVR_Viewer.exe is missing. It has to be in the same folder as this program."; return false; }
+	if (!Exists(g_at.viewerExe)) { g_lastError = L"PCVR_Viewer.exe is missing. It has to be in the same folder as this program."; return false; }
 	if (g_viewerDirty) SaveViewerControls();
 	if (g_viewerProcess) { CloseHandle(g_viewerProcess); g_viewerProcess = nullptr; }
 	// Hold the shared memory from here on, or the reason is lost when the viewer gives up at once
 	g_link.Close();
-	if (g_link.Open(true)) { memset((void*)g_link.d, 0, sizeof *g_link.d); g_link.d->magic = CVR_SHARED_MAGIC; g_link.d->size = sizeof *g_link.d; }
+	if (g_link.Open(true)) { memset((void*)g_link.d, 0, sizeof *g_link.d); g_link.d->magic = PCVR_SHARED_MAGIC; g_link.d->size = sizeof *g_link.d; }
 	std::wstring cmd = L"\"" + g_at.viewerExe + L"\" --window --mode " + mode;
 	STARTUPINFOW si = {};
 	si.cb = sizeof si;
 	PROCESS_INFORMATION pi = {};
 	if (!CreateProcessW(g_at.viewerExe.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, g_at.dir.c_str(), &si, &pi))
 	{
-		g_lastError = L"CVR_Viewer.exe could not be started (Windows error " + std::to_wstring(GetLastError()) + L"). An antivirus program may have blocked it.";
+		g_lastError = L"PCVR_Viewer.exe could not be started (Windows error " + std::to_wstring(GetLastError()) + L"). An antivirus program may have blocked it.";
 		return false;
 	}
 	CloseHandle(pi.hThread);
@@ -715,7 +715,7 @@ static void OpenGame()
 static void Stop()
 {
 	g_startGameAt = 0;
-	if (g_link.Alive()) InterlockedOr(&g_link.d->command, CVR_CMD_QUIT);
+	if (g_link.Alive()) InterlockedOr(&g_link.d->command, PCVR_CMD_QUIT);
 	// Still waiting for headset software that does not answer: end our own viewer, nothing is lost
 	else if (g_viewerProcess && WaitForSingleObject(g_viewerProcess, 0) == WAIT_TIMEOUT) TerminateProcess(g_viewerProcess, 1);
 }
@@ -783,7 +783,7 @@ static std::wstring NewestGameLog()
 
 static void SaveReport()
 {
-	std::string out = "CVR report\r\nCVR Control " + std::string(APP_VERSION) + "\r\n", text;
+	std::string out = "PCVR report\r\nPCVR Control " + std::string(APP_VERSION) + "\r\n", text;
 	SYSTEMTIME t;
 	GetLocalTime(&t);
 	char line[512];
@@ -837,8 +837,8 @@ static void SaveReport()
 	};
 	add("headset.cfg", g_at.headsetCfg);
 	add("VR mod settings.cfg", g_at.modCfg);
-	add("CVR_Viewer.ini", g_at.viewerIni);
-	add("CVR_Control.ini", g_at.ownIni);
+	add("PCVR_Viewer.ini", g_at.viewerIni);
+	add("PCVR_Control.ini", g_at.ownIni);
 
 	out += "\r\n[Viewer log, start and end]\r\n";
 	if (ReadAll(g_at.viewerLog, text))
@@ -856,7 +856,7 @@ static void SaveReport()
 		std::vector<std::string> keep, errors;
 		for (auto& l : Lines(text))
 		{
-			if (l.find("[CVR]") != std::string::npos) { if (l.find("server key") == std::string::npos) keep.push_back(l); }
+			if (l.find("[PCVR]") != std::string::npos) { if (l.find("server key") == std::string::npos) keep.push_back(l); }
 			else if (l.find("SCRIPT") != std::string::npos && l.find("(E)") != std::string::npos && errors.size() < 40) errors.push_back(l);
 		}
 		out += Tail(errors, 40) + Tail(keep, 200);
@@ -871,7 +871,7 @@ static void SaveReport()
 	std::wstring dir = g_at.dir + L"\\Reports";
 	CreateDirectoryW(dir.c_str(), nullptr);
 	wchar_t name[128];
-	swprintf(name, 128, L"\\CVR report %04d-%02d-%02d %02d%02d%02d.txt", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+	swprintf(name, 128, L"\\PCVR report %04d-%02d-%02d %02d%02d%02d.txt", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
 	if (!WriteAll(dir + name, Clean(out))) { Tell(L"The report could not be written to " + dir); return; }
 	std::wstring arg = L"/select,\"" + dir + name + L"\"";
 	ShellExecuteW(g_wnd, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
@@ -897,7 +897,7 @@ static void SetRow(Row r, Mark m, const std::wstring& text, Fix fix = FIX_NONE, 
 static std::wstring FindMod()
 {
 	std::wstring args = Widen(Get(g_own, "game_args"));
-	if (args.find(MOD_GUID) != std::wstring::npos) return L"VR mod: from the folder given in CVR_Control.ini";
+	if (args.find(MOD_GUID) != std::wstring::npos) return L"VR mod: from the folder given in PCVR_Control.ini";
 	WIN32_FIND_DATAW d;
 	HANDLE h = FindFirstFileW((g_at.gameData + L"\\addons\\*_" + MOD_GUID).c_str(), &d);
 	if (h == INVALID_HANDLE_VALUE) return L"";
@@ -919,16 +919,16 @@ static void Refresh()
 	SetText(g_title, name.empty() ? L"No headset seen yet" : name);
 	std::wstring status;
 	wchar_t b[512];
-	if (alive && d->state == CVR_RUNNING)
+	if (alive && d->state == PCVR_RUNNING)
 	{
 		if (d->testPicture) swprintf(b, 512, L"Test picture. Headset %.0f fps.", d->headsetFps);
 		else swprintf(b, 512, L"Headset %.0f fps, game %.0f pictures per second. %ls", d->headsetFps, d->pictureFps,
-			d->tag == CVR_TAG_3D ? L"3D is on." : d->tag == CVR_TAG_MENU ? L"Flat screen: a menu is open or 3D is off (F6)." : L"Waiting for the VR mod's picture.");
+			d->tag == PCVR_TAG_3D ? L"3D is on." : d->tag == PCVR_TAG_MENU ? L"Flat screen: a menu is open or 3D is off (F6)." : L"Waiting for the VR mod's picture.");
 		status = b;
 		if (d->headsetFps > 0 && d->headsetFps < 20) status += L" The headset looks asleep: pick it up.";
 	}
 	else if (alive || running) status = L"Starting. If the headset's own software opens, wait for it.";
-	else if (d && d->state == CVR_FAILED && d->message[0]) status = Widen(d->message);
+	else if (d && d->state == PCVR_FAILED && d->message[0]) status = Widen(d->message);
 	else status = g_gameRunning ? L"The game is running. Press START for the headset picture." : L"Ready. Put the headset next to you and press START.";
 	static std::string lastMessage;
 	static DWORD messageAt;
@@ -947,7 +947,7 @@ static void Refresh()
 	// The game follows once the headset is there
 	if (g_startGameAt)
 	{
-		if (alive && (d->state == CVR_WAITING || d->state == CVR_RUNNING)) { g_startGameAt = 0; OpenGame(); }
+		if (alive && (d->state == PCVR_WAITING || d->state == PCVR_RUNNING)) { g_startGameAt = 0; OpenGame(); }
 		else if (!running) g_startGameAt = 0;
 	}
 
@@ -960,7 +960,7 @@ static void Refresh()
 	else if (!h.empty())
 		swprintf(b, 512, L"Headset: %.0f\u00B0 wide, %.0f\u00B0 high (measured last time)", GetNum(h, "outward", 0) * 2, GetNum(h, "height", 0) * 2);
 	else swprintf(b, 512, L"Headset: measured when you press START");
-	SetRow(ROW_HEADSET, d && d->state == CVR_FAILED && !running ? MARK_BAD : (alive && d->outward > 0) || !h.empty() ? MARK_OK : MARK_NONE, b);
+	SetRow(ROW_HEADSET, d && d->state == PCVR_FAILED && !running ? MARK_BAD : (alive && d->outward > 0) || !h.empty() ? MARK_OK : MARK_NONE, b);
 
 	switch (LookAtOpenTrack())
 	{
@@ -975,7 +975,7 @@ static void Refresh()
 	}
 
 	std::wstring mod = FindMod();
-	if (alive && d->tag != CVR_TAG_NONE) SetRow(ROW_MOD, MARK_OK, L"VR mod: its picture is being read");
+	if (alive && d->tag != PCVR_TAG_NONE) SetRow(ROW_MOD, MARK_OK, L"VR mod: its picture is being read");
 	else SetRow(ROW_MOD, mod.empty() ? MARK_LOOK : MARK_OK, mod.empty() ? L"VR mod: not found in the game's addons folder" : mod);
 
 	std::string mode = WindowMode();
@@ -1005,7 +1005,7 @@ static void Refresh()
 	if (!g_gameRunning && g_mod.empty() && Exists(g_at.modCfg)) { g_loading = true; LoadModControls(); g_loading = false; ShowSliderValues(); }
 
 	// Let go of a finished viewer's memory, after its last message has been read
-	if (d && !alive && !running && d->state == CVR_CLOSED) g_link.Close();
+	if (d && !alive && !running && d->state == PCVR_CLOSED) g_link.Close();
 }
 
 static void Changed(int id)
@@ -1057,10 +1057,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
 		case ID_START: if (ViewerRunning()) Stop(); else Start(); break;
 		case ID_WITH_GAME: case ID_WITH_OPENTRACK: SaveOwn(); break;
 		case ID_EDGES: case ID_HUD: Changed(id); break;
-		case ID_STREAM: if (g_link.Alive()) InterlockedOr(&g_link.d->command, CVR_CMD_STREAM); break;
-		case ID_CENTRE: if (g_link.Alive()) InterlockedOr(&g_link.d->command, CVR_CMD_CENTRE); break;
+		case ID_STREAM: if (g_link.Alive()) InterlockedOr(&g_link.d->command, PCVR_CMD_STREAM); break;
+		case ID_CENTRE: if (g_link.Alive()) InterlockedOr(&g_link.d->command, PCVR_CMD_CENTRE); break;
 		case ID_TEST:
-			if (g_link.Alive()) InterlockedOr(&g_link.d->command, g_link.d->testPicture ? CVR_CMD_TEST_OFF : CVR_CMD_TEST_ON);
+			if (g_link.Alive()) InterlockedOr(&g_link.d->command, g_link.d->testPicture ? PCVR_CMD_TEST_OFF : PCVR_CMD_TEST_ON);
 			else if (!ViewerRunning()) StartViewer(L"test");
 			break;
 		case ID_REPORT: SaveReport(); break;
@@ -1109,10 +1109,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
 {
 	g_inst = inst;
-	HANDLE once = CreateMutexW(nullptr, FALSE, L"Local\\PALEHORSE_CVR_Control");
+	HANDLE once = CreateMutexW(nullptr, FALSE, L"Local\\PALEHORSE_PCVR_Control");
 	if (once && GetLastError() == ERROR_ALREADY_EXISTS)
 	{
-		HWND other = FindWindowW(L"CVR_Control", nullptr);
+		HWND other = FindWindowW(L"PCVR_Control", nullptr);
 		if (other) { ShowWindow(other, SW_RESTORE); SetForegroundWindow(other); }
 		return 0;
 	}
@@ -1122,14 +1122,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
 
 	WNDCLASSEXW c = {};
 	c.cbSize = sizeof c;
-	c.lpfnWndProc = Proc; c.hInstance = inst; c.lpszClassName = L"CVR_Control";
+	c.lpfnWndProc = Proc; c.hInstance = inst; c.lpszClassName = L"PCVR_Control";
 	c.hCursor = LoadCursorW(nullptr, (LPCWSTR)IDC_ARROW);
 	c.hIcon = LoadIconW(nullptr, (LPCWSTR)IDI_APPLICATION);
 	c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
 	RegisterClassExW(&c);
 
 	const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-	g_wnd = CreateWindowExW(WS_EX_CONTROLPARENT, L"CVR_Control", APP_TITLE, style, CW_USEDEFAULT, CW_USEDEFAULT, 640, 760, nullptr, nullptr, inst, nullptr);
+	g_wnd = CreateWindowExW(WS_EX_CONTROLPARENT, L"PCVR_Control", APP_TITLE, style, CW_USEDEFAULT, CW_USEDEFAULT, 640, 760, nullptr, nullptr, inst, nullptr);
 	if (!g_wnd) return 1;
 	typedef UINT(WINAPI * PFN_Dpi)(HWND);
 	auto dpiOf = (PFN_Dpi)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow");

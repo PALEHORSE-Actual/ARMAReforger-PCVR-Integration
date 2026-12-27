@@ -1,5 +1,5 @@
 // =====================================================================================
-// CVR Viewer - PALEHORSE
+// PCVR Viewer - PALEHORSE
 //
 // Shows the Arma Reforger screen in any headset with OpenXR on Windows (Pimax, SteamVR, Meta, Virtual Desktop, Varjo ...) and
 // sends head pose to OpenTrack's "UDP over network" input. OpenTrack then feeds the game
@@ -50,15 +50,15 @@
 #include <vector>
 #include <algorithm>
 #include <shlobj.h>
-#include "cvr_shared.h"
+#include "pcvr_shared.h"
 
-static const char* CVR_VERSION = "0.6.1";
+static const char* PCVR_VERSION = "0.6.2";
 
 // -------------------------------------------------------------------------------------
 // Logging
 // -------------------------------------------------------------------------------------
 static FILE* g_log = nullptr;
-static CvrLink g_link; // state for the window (CVR Control), if it is open
+static CvrLink g_link; // state for the window (PCVR Control), if it is open
 
 static void SetText(char* to, size_t size, const char* text)
 {
@@ -125,7 +125,7 @@ static std::wstring ExeDir()
 }
 
 // -------------------------------------------------------------------------------------
-// Config (CVR_Viewer.ini next to the exe)
+// Config (PCVR_Viewer.ini next to the exe)
 // -------------------------------------------------------------------------------------
 enum Mode { MODE_TEST = 0, MODE_FLAT = 1, MODE_SBS = 2 };
 static const char* ModeName(int m) { return m == MODE_TEST ? "test" : (m == MODE_SBS ? "sbs" : "flat"); }
@@ -258,7 +258,7 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 	if (!f)
 		return false;
 	fprintf(f,
-		"# CVR Viewer settings (PALEHORSE). One key=value per line, # starts a comment.\r\n"
+		"# PCVR Viewer settings (PALEHORSE). One key=value per line, # starts a comment.\r\n"
 		"# The viewer rewrites this file on exit if you changed a value with the hotkeys.\r\n"
 		"\r\n"
 		"# Mode at start: test, flat or sbs (the .bat files override this)\r\n"
@@ -305,7 +305,7 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 		"sharpen=%.2f\r\n"
 		"\r\n"
 		"# Pilot view: a normal flat window for streaming, on a monitor the game is not on. 1 = open it at start (Ctrl+Alt+O)\r\n"
-		"# In OBS: add a Window Capture of \"CVR Pilot View\". It may sit behind other windows, but do not minimise it.\r\n"
+		"# In OBS: add a Window Capture of \"PCVR Pilot View\". It may sit behind other windows, but do not minimise it.\r\n"
 		"stream=%d\r\n"
 		"# Width in pixels when it opens (always 16:9) and horizontal angle in degrees\r\n"
 		"stream_width=%d\r\n"
@@ -331,7 +331,7 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 // -------------------------------------------------------------------------------------
 // OpenXR function table (loaded at run time, no openxr_loader.lib needed)
 // -------------------------------------------------------------------------------------
-#define CVR_XR_FUNCS(X)                       \
+#define PCVR_XR_FUNCS(X)                       \
 	X(xrGetInstanceProperties)                \
 	X(xrGetSystem)                            \
 	X(xrGetSystemProperties)                  \
@@ -364,9 +364,9 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 static PFN_xrGetInstanceProcAddr xrGetInstanceProcAddr = nullptr;
 static PFN_xrEnumerateInstanceExtensionProperties xrEnumerateInstanceExtensionProperties = nullptr;
 static PFN_xrCreateInstance xrCreateInstance = nullptr;
-#define CVR_DECL(n) static PFN_##n n = nullptr;
-CVR_XR_FUNCS(CVR_DECL)
-#undef CVR_DECL
+#define PCVR_DECL(n) static PFN_##n n = nullptr;
+PCVR_XR_FUNCS(PCVR_DECL)
+#undef PCVR_DECL
 
 static XrInstance g_instance = XR_NULL_HANDLE;
 
@@ -405,7 +405,7 @@ static bool LoadRuntimeDirect(std::string& runtimeDesc, const std::string& chose
 	else if (!chosen.empty())
 	{
 		manifest = Widen(chosen);
-		Log("Runtime manifest from CVR_Viewer.ini: %s", chosen.c_str());
+		Log("Runtime manifest from PCVR_Viewer.ini: %s", chosen.c_str());
 	}
 	else
 	{
@@ -415,7 +415,7 @@ static bool LoadRuntimeDirect(std::string& runtimeDesc, const std::string& chose
 			RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, buf, &size);
 		if (st != ERROR_SUCCESS)
 		{
-			Log("ERROR: No headset software is set as OpenXR runtime. Set it in Pimax Play, SteamVR, Meta Quest Link or Virtual Desktop, or choose one in CVR Control.");
+			Log("ERROR: No headset software is set as OpenXR runtime. Set it in Pimax Play, SteamVR, Meta Quest Link or Virtual Desktop, or choose one in PCVR Control.");
 			return false;
 		}
 		manifest = buf;
@@ -546,9 +546,9 @@ static bool LoadGlobalFunctions()
 
 static bool LoadInstanceFunctions(XrInstance inst)
 {
-#define CVR_LOAD(n) XR_CHECK(xrGetInstanceProcAddr(inst, #n, (PFN_xrVoidFunction*)&n));
-	CVR_XR_FUNCS(CVR_LOAD)
-#undef CVR_LOAD
+#define PCVR_LOAD(n) XR_CHECK(xrGetInstanceProcAddr(inst, #n, (PFN_xrVoidFunction*)&n));
+	PCVR_XR_FUNCS(PCVR_LOAD)
+#undef PCVR_LOAD
 	return true;
 }
 
@@ -1427,10 +1427,10 @@ struct PilotView
 		wc.lpfnWndProc = Proc;
 		wc.hInstance = GetModuleHandleW(nullptr);
 		wc.hCursor = LoadCursorW(nullptr, (LPCWSTR)IDC_ARROW);
-		wc.lpszClassName = L"CVR_PilotView";
+		wc.lpszClassName = L"PCVR_PilotView";
 		RegisterClassExW(&wc);
 		// Shown without taking the keyboard away from the game
-		HWND wnd = CreateWindowExW(0, wc.lpszClassName, L"CVR Pilot View", WS_OVERLAPPEDWINDOW, self->place.left, self->place.top,
+		HWND wnd = CreateWindowExW(0, wc.lpszClassName, L"PCVR Pilot View", WS_OVERLAPPEDWINDOW, self->place.left, self->place.top,
 			self->place.right - self->place.left, self->place.bottom - self->place.top, nullptr, nullptr, wc.hInstance, nullptr);
 		if (wnd)
 		{
@@ -1512,7 +1512,7 @@ struct PilotView
 			SafeRelease(ctx);
 			Show();
 		}
-		Log("Pilot view: open, %dx%d. In OBS add a Window Capture of \"CVR Pilot View\".", cw, ch);
+		Log("Pilot view: open, %dx%d. In OBS add a Window Capture of \"PCVR Pilot View\".", cw, ch);
 		return true;
 	}
 
@@ -1645,7 +1645,7 @@ static void WriteHeadsetFile(const HeadsetShape& s, const char* name, const Conf
 	for (const char* c = name; *c; ++c) if ((unsigned char)*c >= 32 && *c != '=') clean += *c;
 	char text[1024];
 	int n = snprintf(text, sizeof text,
-		"# Written by CVR Viewer each time it starts: what this headset shows. The VR mod reads it when 3D goes on.\r\n"
+		"# Written by PCVR Viewer each time it starts: what this headset shows. The VR mod reads it when 3D goes on.\r\n"
 		"# Degrees each eye sees to the outside, to the nose, and up or down. Eye distance in metres.\r\n"
 		"headset=%s\r\noutward=%.2f\r\ninward=%.2f\r\nheight=%.2f\r\nipd=%.4f\r\n",
 		clean.c_str(), s.outward, s.inward, s.height, s.ipd);
@@ -1661,7 +1661,7 @@ static BOOL WINAPI CtrlHandler(DWORD) { g_quit = true; return TRUE; }
 
 static void PrintHelp()
 {
-	Log("Usage: CVR_Viewer.exe [--mode test|flat|sbs] [--config file.ini]");
+	Log("Usage: PCVR_Viewer.exe [--mode test|flat|sbs] [--config file.ini]");
 	Log("Hotkeys (hold Ctrl + Alt):");
 	Log("  M            next mode (flat -> sbs -> test)");
 	Log("  Up / Down    screen further / closer");
@@ -1684,9 +1684,9 @@ int main()
 	int argc = 0;
 	wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 	std::wstring dir = ExeDir();
-	g_log = _wfopen((dir + L"\\CVR_Viewer.log").c_str(), L"w");
+	g_log = _wfopen((dir + L"\\PCVR_Viewer.log").c_str(), L"w");
 	SetConsoleCtrlHandler(CtrlHandler, TRUE);
-	SetConsoleTitleW(L"CVR Viewer - PALEHORSE");
+	SetConsoleTitleW(L"PCVR Viewer - PALEHORSE");
 
 	// Per-monitor DPI awareness so the desktop is captured at its real resolution
 	{
@@ -1702,20 +1702,20 @@ int main()
 		if (g_link.existed && g_link.Alive() && g_link.d->pid != (LONG)GetCurrentProcessId() && g_link.d->state != 0)
 		{
 			g_link.Close(); // leave the other one's state alone
-			Log("CVR Viewer is already running. Close the other one first.");
+			Log("PCVR Viewer is already running. Close the other one first.");
 			if (g_log) fclose(g_log);
 			Sleep(3000);
 			return 1;
 		}
 		CvrShared& d = *g_link.d;
 		memset((void*)&d, 0, sizeof d);
-		d.magic = CVR_SHARED_MAGIC; d.size = sizeof d; d.pid = (LONG)GetCurrentProcessId();
-		d.alive = (LONG)GetTickCount(); d.state = CVR_STARTING;
-		SetText(d.version, sizeof d.version, CVR_VERSION);
+		d.magic = PCVR_SHARED_MAGIC; d.size = sizeof d; d.pid = (LONG)GetCurrentProcessId();
+		d.alive = (LONG)GetTickCount(); d.state = PCVR_STARTING;
+		SetText(d.version, sizeof d.version, PCVR_VERSION);
 	}
-	Log("CVR Viewer %s - PALEHORSE", CVR_VERSION);
+	Log("PCVR Viewer %s - PALEHORSE", PCVR_VERSION);
 
-	std::wstring iniPath = dir + L"\\CVR_Viewer.ini";
+	std::wstring iniPath = dir + L"\\PCVR_Viewer.ini";
 	int modeArg = -1;
 	bool selfTest = false;     // draws a frame tag into the test image and runs it through the normal picture path
 	double selfAngles[3] = {};
@@ -1724,7 +1724,7 @@ int main()
 	double selfUniFov = 120.0;
 	bool selfPilot = false;    // opens the pilot view even with one monitor
 	bool selfShape = false;    // self test that also writes headset.cfg
-	bool fromWindow = false;   // started by CVR Control: no questions on the console
+	bool fromWindow = false;   // started by PCVR Control: no questions on the console
 	for (int i = 1; i < argc; ++i)
 	{
 		std::wstring a = argv[i];
@@ -1754,7 +1754,7 @@ int main()
 	else if (!iniUpToDate)
 	{
 		Sanitize(cfg);
-		if (SaveIni(cfg, iniPath)) Log("Added the new settings to CVR_Viewer.ini (your values are kept).");
+		if (SaveIni(cfg, iniPath)) Log("Added the new settings to PCVR_Viewer.ini (your values are kept).");
 	}
 	int iniMode = cfg.mode;
 	if (modeArg >= 0) cfg.mode = modeArg;
@@ -1764,7 +1764,7 @@ int main()
 
 	auto fail = [&](const char* msg) -> int {
 		if (msg) Log("%s", msg);
-		if (g_link.d) g_link.d->state = CVR_FAILED;
+		if (g_link.d) g_link.d->state = PCVR_FAILED;
 		if (!fromWindow) Log("Press Enter to close.");
 		if (g_log) fclose(g_log);
 		if (!fromWindow) getchar();
@@ -1790,7 +1790,7 @@ int main()
 
 	const char* exts[] = {XR_KHR_D3D11_ENABLE_EXTENSION_NAME};
 	XrInstanceCreateInfo ici = {XR_TYPE_INSTANCE_CREATE_INFO};
-	strncpy(ici.applicationInfo.applicationName, "CVR Viewer", XR_MAX_APPLICATION_NAME_SIZE - 1);
+	strncpy(ici.applicationInfo.applicationName, "PCVR Viewer", XR_MAX_APPLICATION_NAME_SIZE - 1);
 	ici.applicationInfo.applicationVersion = 1;
 	strncpy(ici.applicationInfo.engineName, "PALEHORSE", XR_MAX_ENGINE_NAME_SIZE - 1);
 	ici.applicationInfo.engineVersion = 1;
@@ -2092,13 +2092,13 @@ int main()
 			CvrShared& d = *g_link.d;
 			todo = InterlockedExchange(&d.command, 0);
 			d.alive = (LONG)GetTickCount();
-			d.state = sessionRunning ? CVR_RUNNING : CVR_WAITING;
+			d.state = sessionRunning ? PCVR_RUNNING : PCVR_WAITING;
 			d.streaming = pilot.IsOpen(); d.testPicture = cfg.mode == MODE_TEST; d.posePaused = posePaused;
 		}
-		if (todo & CVR_CMD_QUIT) g_quit = true;
-		if (todo & CVR_CMD_TEST_ON) { if (cfg.mode != MODE_TEST) modeBeforeTest = cfg.mode; cfg.mode = MODE_TEST; }
-		if (todo & CVR_CMD_TEST_OFF) { if (cfg.mode == MODE_TEST && capOk) cfg.mode = modeBeforeTest; }
-		if (todo & CVR_CMD_RELOAD)
+		if (todo & PCVR_CMD_QUIT) g_quit = true;
+		if (todo & PCVR_CMD_TEST_ON) { if (cfg.mode != MODE_TEST) modeBeforeTest = cfg.mode; cfg.mode = MODE_TEST; }
+		if (todo & PCVR_CMD_TEST_OFF) { if (cfg.mode == MODE_TEST && capOk) cfg.mode = modeBeforeTest; }
+		if (todo & PCVR_CMD_RELOAD)
 		{
 			// Only what can change while running. The rest is read at the next start
 			Config c;
@@ -2130,8 +2130,8 @@ int main()
 		if (keys.Pressed('H')) { cfg.sbs_half = !cfg.sbs_half; Log("SBS layout: %s", cfg.sbs_half ? "half" : "full"); }
 		if (keys.Pressed('V')) { cfg.layer_space = !cfg.layer_space; Log("Layer space: %s", cfg.layer_space ? "view" : "local"); }
 		if (keys.Pressed('T')) { cfg.steady = !cfg.steady; Log("Steady picture: %s", cfg.steady ? "on" : "off"); }
-		if (keys.Pressed('R') || (todo & CVR_CMD_CENTRE)) { recenter = true; }
-		if (keys.Pressed('O') || (todo & CVR_CMD_STREAM))
+		if (keys.Pressed('R') || (todo & PCVR_CMD_CENTRE)) { recenter = true; }
+		if (keys.Pressed('O') || (todo & PCVR_CMD_STREAM))
 		{
 			if (pilot.IsOpen()) { pilot.Close(); cfg.stream = 0; Log("Pilot view: closed."); }
 			else cfg.stream = pilot.Open(dev, cfg, gameMonitor);
@@ -2574,7 +2574,7 @@ int main()
 				d.pictureFps = (float)((cap.frames - lastCapFrames) / secs);
 				d.delayMs = (float)delayMs;
 				d.refresh = fs.predictedDisplayPeriod > 0 ? (float)(1e9 / (double)fs.predictedDisplayPeriod) : 0.0f;
-				d.tag = tagEver && tagMissing >= 3 ? CVR_TAG_MENU : tag.valid ? CVR_TAG_3D : CVR_TAG_NONE;
+				d.tag = tagEver && tagMissing >= 3 ? PCVR_TAG_MENU : tag.valid ? PCVR_TAG_3D : PCVR_TAG_NONE;
 			}
 			lastXrFrames = xrFrames;
 			lastCapFrames = cap.frames;
@@ -2609,9 +2609,9 @@ int main()
 		toSave.swap_eyes != savedCfg.swap_eyes || toSave.sbs_half != savedCfg.sbs_half ||
 		toSave.layer_space != savedCfg.layer_space || toSave.steady != savedCfg.steady || toSave.stream != savedCfg.stream)
 	{
-		if (SaveIni(toSave, iniPath)) Log("Saved changed settings to CVR_Viewer.ini");
+		if (SaveIni(toSave, iniPath)) Log("Saved changed settings to PCVR_Viewer.ini");
 	}
-	if (g_link.d) g_link.d->state = CVR_CLOSED;
+	if (g_link.d) g_link.d->state = PCVR_CLOSED;
 	if (g_log) fclose(g_log);
 	return 0;
 }

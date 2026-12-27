@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-CVR_Viewer.exe --mode flat
+PCVR_Viewer.exe --mode flat
 pause

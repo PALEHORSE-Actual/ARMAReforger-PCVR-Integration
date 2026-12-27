@@ -183,7 +183,7 @@ begin
       '2.  Open PCVR Control and press START.' + #13#10 +
       '3.  In the game, press F6 for 3D.' + #13#10#13#10 +
       'The mod PALEHORSE - VR MOD downloads by itself when you join a server that uses it.' + #13#10#13#10 +
-      'BattlEye has not approved this program. Use it only in single player or on servers without BattlEye.';
+      'BattlEye has not approved this program. It passed one test with BattlEye on, but that is no promise. On servers with BattlEye you use it at your own risk: a kick or a ban would hit your account.';
     if not HasOpenTrack then
       Text := Text + #13#10#13#10 + 'OpenTrack is still missing, so the view will not follow your head yet. Press "Get it" in PCVR Control.';
     WizardForm.FinishedLabel.Caption := Text;

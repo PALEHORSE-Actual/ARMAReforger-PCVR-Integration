@@ -15,7 +15,7 @@ Two parts work together: **PCVR Viewer**, the Windows program on this page, and 
 
 > **Test version.** Only the Pimax 8KX has been tried so far. Other headsets were only checked with their numbers, not with a real headset.
 
-> **BattlEye has not approved this program.** Use it in single player, or on your own server without BattlEye.
+> **BattlEye has not approved this program.** It ran for 52 minutes on my own server with BattlEye switched on, without a kick. That is one test on one PC, not a promise. On servers with BattlEye you use it at your own risk: a kick or a ban would hit your account.
 
 ---
 
@@ -34,6 +34,19 @@ Two parts work together: **PCVR Viewer**, the Windows program on this page, and 
 That is all. The setup also downloads and installs [OpenTrack](https://github.com/opentrack/opentrack) (free, 200 MB, passes your head movement to the game) if you don't have it, and sets it up. Your other OpenTrack profiles stay as they are.
 
 To remove it: Windows Settings > Apps > PALEHORSE PCVR. OpenTrack has its own entry there.
+
+### For server owners
+
+Players can only use the 3D picture on servers that have the mod. Add it to `mods` in the server's config:
+
+```json
+{
+  "modId": "6A8D57771419BE60",
+  "name": "PALEHORSE - VR MOD"
+}
+```
+
+It does nothing on the server itself, and players without a headset simply leave it off. For single player, get it from its [Workshop page](https://reforger.armaplatform.com/workshop/6A8D57771419BE60).
 
 ## Use
 

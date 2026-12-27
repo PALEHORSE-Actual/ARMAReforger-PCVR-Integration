@@ -1,5 +1,5 @@
 PCVR - Arma Reforger in a VR headset, in real 3D and with head look
-PALEHORSE, version 0.6.3 (27 December 2026). Test version, not for public sharing yet.
+PALEHORSE, version 0.6.3 (27 December 2026). Test version.
 
 
 WHAT IT IS
@@ -26,7 +26,8 @@ FIRST START
 
 
 BATTLEYE
-  BattlEye has not been asked about this program. Use it in single player or on your own server without BattlEye until then.
+  BattlEye has not approved this program. It ran for 52 minutes on a server with BattlEye switched on, without a kick. That is
+  one test on one PC, not a promise. On servers with BattlEye you use it at your own risk: a kick or a ban would hit your account.
 
 
 IF SOMETHING IS WRONG

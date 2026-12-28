@@ -5,7 +5,7 @@
 ; - OpenTrack is not part of this file. Its official setup is downloaded from OpenTrack's GitHub page, and only started if its
 ;   SHA-256 fingerprint is the one below.
 
-#define AppVer "0.6.3"
+#define AppVer "0.6.5"
 #define OtVer "2026.1.0"
 #ifndef OtUrl
   #define OtUrl "https://github.com/opentrack/opentrack/releases/download/opentrack-" + OtVer + "/opentrack-" + OtVer + "-win32-setup.exe"
@@ -73,6 +73,7 @@ Filename: "{app}\PCVR_Control.exe"; WorkingDir: "{app}"; Description: "Open PCVR
 Type: files; Name: "{app}\PCVR_Control.ini"
 Type: files; Name: "{app}\PCVR_Viewer.ini"
 Type: files; Name: "{app}\PCVR_Viewer.log"
+Type: files; Name: "{app}\PCVR_Screen.log"
 
 [Code]
 const

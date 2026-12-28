@@ -51,8 +51,9 @@
 #include <algorithm>
 #include <shlobj.h>
 #include "pcvr_shared.h"
+#include "pcvr_screen.h"
 
-static const char* PCVR_VERSION = "0.6.3";
+static const char* PCVR_VERSION = "0.6.5";
 
 // -------------------------------------------------------------------------------------
 // Logging
@@ -156,6 +157,8 @@ struct Config
 	int stream_level = 1;      // 1 = leave out head tilt
 	std::string runtime;       // OpenXR runtime manifest (.json) to use, empty = the one Windows is set to
 	std::string game_profile;  // the game's profile folder, empty = Documents\My Games\ArmaReforger\profile
+	std::string screen_vr;     // the monitor's resolution while the viewer runs, such as 3840x2160@180, empty = do not change it
+	std::string screen_after;  // and afterwards, empty = what it was before
 };
 
 static std::string Trim(const std::string& s)
@@ -207,6 +210,8 @@ static void ApplyKey(Config& c, std::string key, const std::string& v)
 	else if (key == "stream_level") c.stream_level = atoi(v.c_str()) != 0;
 	else if (key == "runtime") c.runtime = v;
 	else if (key == "game_profile") c.game_profile = v;
+	else if (key == "screen_vr") c.screen_vr = ScreenMode::Parse(v).Key();
+	else if (key == "screen_after") c.screen_after = ScreenMode::Parse(v).Key();
 	else if (key == "projection_layer") { } // v0.1.0 setting, no longer needed
 	else Log("Config: unknown key '%s' ignored", key.c_str());
 }
@@ -245,7 +250,7 @@ static bool LoadIni(Config& c, const std::wstring& path, bool& upToDate)
 		if (eq == std::string::npos)
 			continue;
 		std::string key = Trim(s.substr(0, eq));
-		if (key == "game_profile") upToDate = true;
+		if (key == "screen_after") upToDate = true;
 		ApplyKey(c, key, Trim(s.substr(eq + 1)));
 	}
 	fclose(f);
@@ -317,13 +322,18 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 		"# Headset software (OpenXR runtime): path of its .json file. Empty = the one Windows is set to\r\n"
 		"runtime=%s\r\n"
 		"# The game's profile folder, for headset.cfg (tells the VR mod what this headset shows). Empty = the usual place\r\n"
-		"game_profile=%s\r\n",
+		"game_profile=%s\r\n"
+		"\r\n"
+		"# Resolution of the game's monitor while the viewer runs, such as 3840x2160@180. Empty = do not change it\r\n"
+		"screen_vr=%s\r\n"
+		"# Resolution afterwards. Empty = what it was before\r\n"
+		"screen_after=%s\r\n",
 		ModeName(c.mode), c.monitor, c.crop_x, c.crop_y, c.crop_w, c.crop_h, c.sbs_half, c.swap_eyes,
 		c.vfov_deg, c.distance_m, c.send_pose, c.opentrack_host.c_str(), c.opentrack_port, c.translation_scale,
 		c.use_khronos_loader, c.render_scale, c.layer_space ? "view" : "local",
 		c.steady, c.menu_vfov, c.sharpen,
 		c.stream, c.stream_width, c.stream_hfov, c.stream_smooth, c.stream_level,
-		c.runtime.c_str(), c.game_profile.c_str());
+		c.runtime.c_str(), c.game_profile.c_str(), c.screen_vr.c_str(), c.screen_after.c_str());
 	fclose(f);
 	return true;
 }
@@ -1656,8 +1666,15 @@ static void WriteHeadsetFile(const HeadsetShape& s, const char* name, const Conf
 	Log("Told the VR mod about this headset (headset.cfg).");
 }
 
-static volatile bool g_quit = false;
-static BOOL WINAPI CtrlHandler(DWORD) { g_quit = true; return TRUE; }
+static volatile bool g_quit = false, g_finished = false;
+static BOOL WINAPI CtrlHandler(DWORD what)
+{
+	g_quit = true;
+	// Windows ends the program as soon as this returns when its window is closed: leave time to put the monitor back
+	if (what != CTRL_C_EVENT && what != CTRL_BREAK_EVENT)
+		for (int i = 0; i < 45 && !g_finished; ++i) Sleep(100);
+	return TRUE;
+}
 
 static void PrintHelp()
 {
@@ -1762,8 +1779,11 @@ int main()
 	Config savedCfg = cfg;
 	PrintHelp();
 
+	ScreenSwitch monitorSwitch(dir);
 	auto fail = [&](const char* msg) -> int {
 		if (msg) Log("%s", msg);
+		monitorSwitch.Back("VR did not start");
+		g_finished = true;
 		if (g_link.d) g_link.d->state = PCVR_FAILED;
 		if (!fromWindow) Log("Press Enter to close.");
 		if (g_log) fclose(g_log);
@@ -1890,6 +1910,19 @@ int main()
 
 	if (monitors == 0 && cfg.mode != MODE_TEST && !selfTest)
 		Log("ERROR: No monitor is connected to the headset's graphics card, so the game's picture cannot be read. Plug the monitor into the same card.");
+
+	// The game's monitor gets its VR resolution before anything measures it
+	if (cfg.mode != MODE_TEST && !selfTest)
+	{
+		IDXGIOutput* o = nullptr;
+		DXGI_OUTPUT_DESC od = {};
+		std::string why;
+		if (SUCCEEDED(adapter->EnumOutputs((UINT)cfg.monitor, &o)) && SUCCEEDED(o->GetDesc(&od)) &&
+			!monitorSwitch.ToVr(od.DeviceName, ScreenMode::Parse(cfg.screen_vr), ScreenMode::Parse(cfg.screen_after), why))
+			Log("PLEASE: %s", why.c_str());
+		SafeRelease(o);
+		if (g_link.d) g_link.d->alive = (LONG)GetTickCount();
+	}
 
 	// Being on time matters more than the work itself: ask Windows not to make this program wait behind the game
 	SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
@@ -2112,6 +2145,7 @@ int main()
 					t->stream_width = c.stream_width; t->stream_hfov = c.stream_hfov;
 					t->stream_smooth = c.stream_smooth; t->stream_level = c.stream_level;
 					t->render_scale = c.render_scale; t->runtime = c.runtime; t->monitor = c.monitor;
+					t->screen_vr = c.screen_vr; t->screen_after = c.screen_after;
 				}
 				savedCfg.stream = c.stream;
 				Log("Settings read again.");
@@ -2601,6 +2635,7 @@ int main()
 	SafeRelease(dev);
 	SafeRelease(adapter);
 	SafeRelease(factory);
+	if (!monitorSwitch.Back("VR ended")) Log("PLEASE: The monitor could not be set back. Do it in Windows: Settings > System > Display.");
 
 	// Keep hotkey changes for next time
 	Config toSave = cfg;
@@ -2613,5 +2648,6 @@ int main()
 	}
 	if (g_link.d) g_link.d->state = PCVR_CLOSED;
 	if (g_log) fclose(g_log);
+	g_finished = true;
 	return 0;
 }

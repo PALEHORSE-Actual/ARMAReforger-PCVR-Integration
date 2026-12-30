@@ -53,7 +53,7 @@
 #include "pcvr_shared.h"
 #include "pcvr_screen.h"
 
-static const char* PCVR_VERSION = "0.6.5";
+static const char* PCVR_VERSION = "0.7.0";
 
 // -------------------------------------------------------------------------------------
 // Logging
@@ -143,12 +143,14 @@ struct Config
 	int send_pose = 1;
 	std::string opentrack_host = "127.0.0.1";
 	int opentrack_port = 4242;
-	float translation_scale = 100.0f; // metres -> centimetres (OpenTrack's translation unit)
+	float translation_scale = 40.0f; // OpenTrack units per metre. The game reads up to 20 units, so 40 = half a metre each way
 	int use_khronos_loader = 0;
-	float render_scale = 0.7f; // eye image size as a fraction of the headset's recommended size
+	float render_scale = 0;    // eye image size as a fraction of the headset's recommended size, 0 = as sharp as the game's picture
 	int layer_space = 0;       // 0 = local (runtime corrects for late head movement), 1 = view (locked to the head)
 	int steady = 1;            // hold the world still between game pictures (needs the VR mod's frame tag)
 	float sharpen = 0.5f;      // 0 = off, 1 = strongest
+	int controllers = 1;       // pass the hand controllers on to the VR mod
+	float contrast = 0.4f;     // lifts things out of haze and flat light, 0 = off, 1 = strongest
 	float menu_vfov = 60.0f;   // vertical angle of the flat screen shown while the mod is in a menu
 	int stream = 0;            // 1 = open the pilot view window (a normal flat picture for OBS) at start
 	int stream_width = 1280;   // its size when it opens, always 16:9
@@ -202,6 +204,8 @@ static void ApplyKey(Config& c, std::string key, const std::string& v)
 	else if (key == "layer_space") c.layer_space = (v == "view" || v == "1") ? 1 : 0;
 	else if (key == "steady") c.steady = atoi(v.c_str()) != 0;
 	else if (key == "sharpen") c.sharpen = (float)atof(v.c_str());
+	else if (key == "controllers") c.controllers = atoi(v.c_str()) != 0;
+	else if (key == "contrast") c.contrast = (float)atof(v.c_str());
 	else if (key == "menu_vfov") c.menu_vfov = (float)atof(v.c_str());
 	else if (key == "stream") c.stream = atoi(v.c_str()) != 0;
 	else if (key == "stream_width") c.stream_width = atoi(v.c_str());
@@ -221,8 +225,10 @@ static void Sanitize(Config& c)
 	c.vfov_deg = std::min(150.0f, std::max(10.0f, c.vfov_deg));
 	c.distance_m = std::min(50.0f, std::max(0.3f, c.distance_m));
 	if (c.opentrack_port <= 0 || c.opentrack_port > 65535) c.opentrack_port = 4242;
-	c.render_scale = std::min(1.5f, std::max(0.25f, c.render_scale));
+	c.render_scale = c.render_scale <= 0.0f ? 0.0f : std::min(1.5f, std::max(0.25f, c.render_scale));
 	c.sharpen = std::min(1.0f, std::max(0.0f, c.sharpen));
+	c.contrast = std::min(1.0f, std::max(0.0f, c.contrast));
+	c.translation_scale = std::min(1000.0f, std::max(1.0f, c.translation_scale));
 	c.menu_vfov = std::min(110.0f, std::max(20.0f, c.menu_vfov));
 	c.stream_width = std::min(3840, std::max(320, c.stream_width));
 	c.stream_hfov = std::min(110.0f, std::max(40.0f, c.stream_hfov));
@@ -250,10 +256,14 @@ static bool LoadIni(Config& c, const std::wstring& path, bool& upToDate)
 		if (eq == std::string::npos)
 			continue;
 		std::string key = Trim(s.substr(0, eq));
-		if (key == "screen_after") upToDate = true;
+		if (key == "contrast") upToDate = true;
 		ApplyKey(c, key, Trim(s.substr(eq + 1)));
 	}
 	fclose(f);
+	// The value of all versions before 0.7.0, when the VR mod did not use head movement yet. The game would stop at 20 cm
+	if (c.translation_scale == 100.0f) c.translation_scale = 40.0f;
+	// The old fixed size. It was less sharp than a game picture of 3840x2160 and larger than one of 2560x1440 needs
+	if (!upToDate && std::fabs(c.render_scale - 0.7f) < 0.001f) c.render_scale = 0.0f;
 	return true;
 }
 
@@ -288,7 +298,8 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 		"send_pose=%d\r\n"
 		"opentrack_host=%s\r\n"
 		"opentrack_port=%d\r\n"
-		"# Metres -> OpenTrack units. 100 = centimetres (OpenTrack's own SteamVR input uses 10)\r\n"
+		"# OpenTrack units per metre of head movement. The game reads up to 20 units, so 40 covers half a metre each way.\r\n"
+		"# The VR mod is told about it and moves the camera by the real distance.\r\n"
 		"translation_scale=%.2f\r\n"
 		"\r\n"
 		"# Troubleshooting only\r\n"
@@ -296,6 +307,7 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 		"use_khronos_loader=%d\r\n"
 		"\r\n"
 		"# Eye image size as a fraction of the headset's recommended size (0.25 - 1.5). Lower = lighter on the graphics card\r\n"
+		"# 0 = automatic: just large enough to keep the sharpness of the game's picture\r\n"
 		"render_scale=%.2f\r\n"
 		"# local or view. If the picture shakes when you turn your head, try the other one (Ctrl+Alt+V)\r\n"
 		"layer_space=%s\r\n"
@@ -308,6 +320,10 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 		"\r\n"
 		"# Sharpening, 0 (off) to 1\r\n"
 		"sharpen=%.2f\r\n"
+		"# Contrast, 0 (off) to 1: lifts shapes out of haze and flat light, in the whole picture\r\n"
+		"contrast=%.2f\r\n"
+		"# 1 = pass the headset's hand controllers on to the VR mod (hands.cfg in the game's profile folder), from the next start\r\n"
+		"controllers=%d\r\n"
 		"\r\n"
 		"# Pilot view: a normal flat window for streaming, on a monitor the game is not on. 1 = open it at start (Ctrl+Alt+O)\r\n"
 		"# In OBS: add a Window Capture of \"PCVR Pilot View\". It may sit behind other windows, but do not minimise it.\r\n"
@@ -331,7 +347,7 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 		ModeName(c.mode), c.monitor, c.crop_x, c.crop_y, c.crop_w, c.crop_h, c.sbs_half, c.swap_eyes,
 		c.vfov_deg, c.distance_m, c.send_pose, c.opentrack_host.c_str(), c.opentrack_port, c.translation_scale,
 		c.use_khronos_loader, c.render_scale, c.layer_space ? "view" : "local",
-		c.steady, c.menu_vfov, c.sharpen,
+		c.steady, c.menu_vfov, c.sharpen, c.contrast, c.controllers,
 		c.stream, c.stream_width, c.stream_hfov, c.stream_smooth, c.stream_level,
 		c.runtime.c_str(), c.game_profile.c_str(), c.screen_vr.c_str(), c.screen_after.c_str());
 	fclose(f);
@@ -368,6 +384,19 @@ static bool SaveIni(const Config& c, const std::wstring& path)
 	X(xrBeginFrame)                           \
 	X(xrEndFrame)                             \
 	X(xrResultToString)                       \
+	X(xrStringToPath)                         \
+	X(xrPathToString)                         \
+	X(xrCreateActionSet)                      \
+	X(xrCreateAction)                         \
+	X(xrSuggestInteractionProfileBindings)    \
+	X(xrAttachSessionActionSets)              \
+	X(xrGetCurrentInteractionProfile)         \
+	X(xrCreateActionSpace)                    \
+	X(xrSyncActions)                          \
+	X(xrGetActionStateBoolean)                \
+	X(xrGetActionStateFloat)                  \
+	X(xrGetActionStateVector2f)               \
+	X(xrGetActionStatePose)                   \
 	X(xrDestroyInstance)                      \
 	X(xrGetD3D11GraphicsRequirementsKHR)
 
@@ -758,19 +787,52 @@ static const char* kScreenHlsl =
 	"cbuffer C : register(b0) { float4 pos[4]; float4 uv[4]; float4 lim; float4 fx; float4 fe; };\n"
 	"Texture2D<float4> src : register(t0);\n"
 	"SamplerState smp : register(s0);\n"
+	"float3 At(float2 c) { return src.SampleLevel(smp, clamp(c, lim.xy, lim.zw), 0.0f).rgb; }\n"
 	"void vs(uint id : SV_VertexID, out float4 p : SV_Position, out float4 t : TEXCOORD0) { int i = (int)id; p = pos[i]; t = uv[i]; }\n"
-	"float4 ps(float4 p : SV_Position, float4 t : TEXCOORD0) : SV_Target {\n"
-	"  float2 c = max(min(t.xy, lim.zw), lim.xy);\n"
-	"  float3 s = src.Sample(smp, c).rgb;\n"
+	// Sharpening and contrast, point for point, once per game picture
+	"float4 finish(float4 p : SV_Position, float4 t : TEXCOORD0) : SV_Target {\n"
+	"  float2 c = clamp(t.xy, lim.xy, lim.zw);\n"
+	"  float3 s = At(c);\n"
 	"  if (fx.z > 0.0f) {\n"
-	"    float3 a = src.Sample(smp, max(c - float2(fx.x, 0.0f), lim.xy)).rgb;\n"
-	"    float3 b = src.Sample(smp, min(c + float2(fx.x, 0.0f), lim.zw)).rgb;\n"
-	"    float3 d = src.Sample(smp, max(c - float2(0.0f, fx.y), lim.xy)).rgb;\n"
-	"    float3 e = src.Sample(smp, min(c + float2(0.0f, fx.y), lim.zw)).rgb;\n"
+	"    float3 a = At(c - float2(fx.x, 0.0f)), b = At(c + float2(fx.x, 0.0f)), d = At(c - float2(0.0f, fx.y)), e = At(c + float2(0.0f, fx.y));\n"
 	"    float3 lo = min(s, min(min(a, b), min(d, e)));\n"
 	"    float3 hi = max(s, max(max(a, b), max(d, e)));\n"
 	"    float3 k = sqrt(saturate(min(lo, 1.0f - hi) / max(hi, 0.0001f))) * (-1.0f / lerp(8.0f, 5.0f, fx.z));\n"
 	"    s = saturate((s + (a + b + d + e) * k) / (1.0f + 4.0f * k));\n"
+	"  }\n"
+	// Contrast: each point is moved away from the average of its surroundings (about a degree), and a little away from the
+	// average of the whole picture. Worked out on brightness close to how eyes see it, colours keep their hue
+	"  if (fx.w > 0.0f) {\n"
+	"    float2 r = fx.xy * 14.0f;\n"
+	"    float4 q = float4(max(c - r, lim.xy), min(c + r, lim.zw));\n"
+	"    float3 m = src.SampleLevel(smp, q.xy, 4.0f).rgb + src.SampleLevel(smp, q.zy, 4.0f).rgb + src.SampleLevel(smp, q.xw, 4.0f).rgb +\n"
+	"      src.SampleLevel(smp, q.zw, 4.0f).rgb + src.SampleLevel(smp, c, 4.0f).rgb;\n"
+	"    float3 w = float3(0.2126f, 0.7152f, 0.0722f);\n"
+	"    float l = sqrt(dot(s, w)), n = sqrt(dot(m, w) * 0.2f), all = sqrt(dot(src.SampleLevel(smp, float2(0.5f, 0.5f), 20.0f).rgb, w));\n"
+	"    float o = l + fx.w * ((l - n) / (1.0f + 4.0f * abs(l - n)) + 0.3f * (l - all));\n"
+	"    o = clamp(o, l * 0.4f, l * 1.6f);\n"
+	"    s = saturate(s * (o * o) / max(l * l, 0.00001f));\n"
+	"  }\n"
+	"  return float4(s, 1.0f);\n"
+	"}\n"
+	// The picture in space. Shown at about its own size or larger: a smooth curve through the neighbouring points (Catmull-Rom),
+	// which keeps small shapes that plain blending would wash out. Shown much smaller: the average of four places, against flicker
+	"float4 ps(float4 p : SV_Position, float4 t : TEXCOORD0) : SV_Target {\n"
+	"  float2 dx = ddx(t.xy) / fx.xy, dy = ddy(t.xy) / fx.xy, wide = sqrt(dx * dx + dy * dy);\n"
+	"  float small = saturate((max(wide.x, wide.y) - 1.1f) / 0.4f);\n"
+	"  float2 c = clamp(t.xy, lim.xy, lim.zw);\n"
+	"  float3 s = float3(0.0f, 0.0f, 0.0f);\n"
+	"  if (small < 1.0f) {\n"
+	"    float2 at = c / fx.xy, m = floor(at - 0.5f) + 0.5f, f = at - m;\n"
+	"    float2 a = f * (-0.5f + f * (1.0f - 0.5f * f)), b = 1.0f + f * f * (-2.5f + 1.5f * f), d = f * (0.5f + f * (2.0f - 1.5f * f)), e = f * f * (-0.5f + 0.5f * f);\n"
+	"    float2 h = b + d, lo = (m - 1.0f) * fx.xy, mid = (m + d / h) * fx.xy, hi = (m + 2.0f) * fx.xy;\n"
+	"    s = At(float2(mid.x, lo.y)) * (h.x * a.y) + At(float2(lo.x, mid.y)) * (a.x * h.y) + At(mid) * (h.x * h.y) +\n"
+	"      At(float2(hi.x, mid.y)) * (e.x * h.y) + At(float2(mid.x, hi.y)) * (h.x * e.y);\n"
+	"    s = saturate(s / (h.x * a.y + a.x * h.y + h.x * h.y + e.x * h.y + h.x * e.y));\n"
+	"  }\n"
+	"  if (small > 0.0f) {\n"
+	"    float2 u = ddx(t.xy) * 0.25f, v = ddy(t.xy) * 0.25f;\n"
+	"    s = lerp(s, (At(c + u + v) + At(c + u - v) + At(c - u + v) + At(c - u - v)) * 0.25f, small);\n"
 	"  }\n"
 	"  float2 g = float2(1.0f, 1.0f);\n"
 	"  if (fe.x > 0.0f) g = smoothstep(0.0f, 1.0f, saturate(min(t.zw, 1.0f - t.zw) / fe.xy));\n"
@@ -782,7 +844,7 @@ struct ScreenConstants
 	float pos[4][4]; // clip-space corners: top left, top right, bottom left, bottom right
 	float uv[4][4];
 	float lim[4];    // u min, v min, u max, v max (keeps the filter inside this eye's half)
-	float fx[4];     // one texel across, one texel down, sharpening strength, unused
+	float fx[4];     // one texel across, one texel down, sharpening strength, contrast (the last two only in the finishing pass)
 	float fe[4];     // width of the soft edge as a fraction of the tile: across, down (0 = hard edge)
 };
 
@@ -796,7 +858,7 @@ struct Tile { double x0 = 0, y0 = 0, x1 = 0, y1 = 0; };
 // stretch = draws the screen this much larger, the extra part filled with the picture's own edge.
 //   Shown for a moment at the side when the head turns faster than the game can follow, instead of black.
 static void BuildScreen(ScreenConstants& k, const Vec3& c, double width, double height, const Quat& eyeQ, const Vec3& eyeP,
-	const XrFovf& fov, const Tile& tile, int texW, int texH, const Quat& turn, int topRows, float sharpen, double softEdge, double stretch = 1.0)
+	const XrFovf& fov, const Tile& tile, int texW, int texH, const Quat& turn, int topRows, double softEdge, double stretch = 1.0)
 {
 	const float u0 = (float)(tile.x0 / texW), u1 = (float)(tile.x1 / texW), v0 = (float)(tile.y0 / texH), v1 = (float)(tile.y1 / texH);
 	double tl = std::tan(fov.angleLeft), tr = std::tan(fov.angleRight), tu = std::tan(fov.angleUp), td = std::tan(fov.angleDown);
@@ -824,8 +886,7 @@ static void BuildScreen(ScreenConstants& k, const Vec3& c, double width, double 
 	k.lim[3] = v1 - 0.5f / (float)texH;
 	k.fx[0] = 1.0f / (float)texW;
 	k.fx[1] = 1.0f / (float)texH;
-	k.fx[2] = sharpen;
-	k.fx[3] = 0.0f;
+	k.fx[2] = k.fx[3] = 0.0f;
 	k.fe[0] = (float)(softEdge / width); // softEdge in metres on the screen
 	k.fe[1] = (float)(softEdge / height);
 	k.fe[2] = k.fe[3] = 0.0f;
@@ -835,6 +896,7 @@ struct ScreenRenderer
 {
 	ID3D11VertexShader* vs = nullptr;
 	ID3D11PixelShader* ps = nullptr;
+	ID3D11PixelShader* fin = nullptr;
 	ID3D11Buffer* cb = nullptr;
 	ID3D11SamplerState* smp = nullptr;
 	ID3D11RasterizerState* rs = nullptr;
@@ -849,18 +911,20 @@ struct ScreenRenderer
 			Log("ERROR: d3dcompiler_47.dll (part of Windows) could not be loaded.");
 			return false;
 		}
-		ID3DBlob* vsb = nullptr; ID3DBlob* psb = nullptr; ID3DBlob* err = nullptr;
+		ID3DBlob* vsb = nullptr; ID3DBlob* psb = nullptr; ID3DBlob* fib = nullptr; ID3DBlob* err = nullptr;
 		size_t len = strlen(kScreenHlsl);
 		if (FAILED(compile(kScreenHlsl, len, "screen", nullptr, nullptr, "vs", "vs_5_0", 0, 0, &vsb, &err)) ||
-			FAILED(compile(kScreenHlsl, len, "screen", nullptr, nullptr, "ps", "ps_5_0", 0, 0, &psb, &err)))
+			FAILED(compile(kScreenHlsl, len, "screen", nullptr, nullptr, "ps", "ps_5_0", 0, 0, &psb, &err)) ||
+			FAILED(compile(kScreenHlsl, len, "screen", nullptr, nullptr, "finish", "ps_5_0", 0, 0, &fib, &err)))
 		{
 			Log("ERROR: shader compile failed: %s", err ? (const char*)err->GetBufferPointer() : "(no message)");
-			SafeRelease(err); SafeRelease(vsb); SafeRelease(psb);
+			SafeRelease(err); SafeRelease(vsb); SafeRelease(psb); SafeRelease(fib);
 			return false;
 		}
 		bool good = SUCCEEDED(dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs)) &&
-			SUCCEEDED(dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps));
-		SafeRelease(err); SafeRelease(vsb); SafeRelease(psb);
+			SUCCEEDED(dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps)) &&
+			SUCCEEDED(dev->CreatePixelShader(fib->GetBufferPointer(), fib->GetBufferSize(), nullptr, &fin));
+		SafeRelease(err); SafeRelease(vsb); SafeRelease(psb); SafeRelease(fib);
 
 		D3D11_BUFFER_DESC bd = {};
 		bd.ByteWidth = sizeof(ScreenConstants);
@@ -887,8 +951,8 @@ struct ScreenRenderer
 			SUCCEEDED(dev->CreateRasterizerState(&rd, &rs)) && SUCCEEDED(dev->CreateBlendState(&ld, &bs));
 	}
 
-	// first = clear the eye image before drawing, otherwise draw on top of what is there
-	void Draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* rtv, int w, int h, ID3D11ShaderResourceView* srv, const ScreenConstants& k, bool first)
+	// first = clear the eye image before drawing, otherwise draw on top of what is there. finish = the finishing pass
+	void Draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* rtv, int w, int h, ID3D11ShaderResourceView* srv, const ScreenConstants& k, bool first, bool finish = false)
 	{
 		const float black[4] = {0, 0, 0, 1};
 		if (first)
@@ -903,7 +967,7 @@ struct ScreenRenderer
 		ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 		ctx->VSSetShader(vs, nullptr, 0);
 		ctx->VSSetConstantBuffers(0, 1, &cb);
-		ctx->PSSetShader(ps, nullptr, 0);
+		ctx->PSSetShader(finish ? fin : ps, nullptr, 0);
 		ctx->PSSetConstantBuffers(0, 1, &cb);
 		ctx->PSSetSamplers(0, 1, &smp);
 		ctx->PSSetShaderResources(0, 1, &srv);
@@ -914,7 +978,7 @@ struct ScreenRenderer
 		ctx->OMSetRenderTargets(1, &noRtv, nullptr);
 	}
 
-	void Release() { SafeRelease(bs); SafeRelease(rs); SafeRelease(smp); SafeRelease(cb); SafeRelease(vs); SafeRelease(ps); }
+	void Release() { SafeRelease(bs); SafeRelease(rs); SafeRelease(smp); SafeRelease(cb); SafeRelease(vs); SafeRelease(ps); SafeRelease(fin); }
 };
 
 // A BGRA texture the desktop frame is copied into and the screen shader reads
@@ -924,24 +988,43 @@ struct SourceTex
 	ID3D11ShaderResourceView* srv = nullptr;
 	int w = 0, h = 0;
 
+	bool small = false;    // the smaller copies belong to this picture
+	bool finished = false; // the finished copy was made from this picture
+
 	bool Create(ID3D11Device* dev, int width, int height, const void* init)
 	{
 		w = width; h = height;
 		D3D11_TEXTURE2D_DESC d = {};
-		d.Width = width; d.Height = height; d.MipLevels = 1; d.ArraySize = 1;
+		d.Width = width; d.Height = height; d.MipLevels = 0; d.ArraySize = 1;
 		d.Format = DXGI_FORMAT_B8G8R8A8_TYPELESS;
 		d.SampleDesc.Count = 1;
 		d.Usage = D3D11_USAGE_DEFAULT;
-		d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-		D3D11_SUBRESOURCE_DATA sd = {init, (UINT)(width * 4), 0};
-		if (FAILED(dev->CreateTexture2D(&d, init ? &sd : nullptr, &tex)))
+		d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET; // the second one for the smaller copies
+		d.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+		if (FAILED(dev->CreateTexture2D(&d, nullptr, &tex)))
 			return false;
+		if (init)
+		{
+			ID3D11DeviceContext* ctx = nullptr;
+			dev->GetImmediateContext(&ctx);
+			ctx->UpdateSubresource(tex, 0, nullptr, init, (UINT)(width * 4), 0);
+			ctx->Release();
+		}
 		D3D11_SHADER_RESOURCE_VIEW_DESC sv = {};
 		sv.Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB; // the desktop holds sRGB-encoded values
 		sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-		sv.Texture2D.MipLevels = 1;
+		sv.Texture2D.MipLevels = (UINT)-1;
 		return SUCCEEDED(dev->CreateShaderResourceView(tex, &sv, &srv));
 	}
+
+	// Averages for the contrast setting, once per picture
+	void MakeSmall(ID3D11DeviceContext* ctx)
+	{
+		if (small) return;
+		ctx->GenerateMips(srv);
+		small = true;
+	}
+
 
 	void Release() { SafeRelease(srv); SafeRelease(tex); }
 };
@@ -954,6 +1037,7 @@ struct SourceTex
 // Third version, 54 squares: magic 12 (0xC9A), then as the second up to the sequence, turned yaw 12, turned pitch 12,
 //   turned roll 12, checksum 8, 2 unused. The mod redraws only one wide view per picture. Flags 2 / 4 = the left / right wide
 //   view is from an earlier picture, and "turned" is how far the camera was turned then, seen from this picture's camera.
+//   Flags from 8 on (since 0.7.0): eighths by which the sharp middle views are magnified (focus button), 0 = as they are.
 // Wide share 0 = left and right halves, each turned outwards by the cant. Otherwise the picture holds four tiles:
 //   wide views in a column on the left (left eye above right eye), sharp middle views (left eye, right eye) beside it.
 // -------------------------------------------------------------------------------------
@@ -971,6 +1055,7 @@ struct FrameTag
 	double cant = 0;           // degrees the views that reach the edge are turned outwards
 	double wideShare = 0;      // width of the wide column as a fraction of the picture
 	bool older[2] = {};        // this eye's wide view is from an earlier picture
+	double zoom = 1;           // how much the sharp middle is magnified
 	double turned[3] = {};     // yaw, pitch, roll of the older wide view's camera, seen from this picture's camera
 };
 
@@ -1030,10 +1115,54 @@ static FrameTag DecodeTag(const uint8_t* bgra, size_t pitch)
 	{
 		t.older[0] = (flags & 2) != 0;
 		t.older[1] = (flags & 4) != 0;
+		t.zoom = 1.0 + (flags >> 3) / 8.0;
 		for (int i = 0; i < 3; ++i) t.turned[i] = turned[i] / 4094.0 * 90.0 - 45.0;
 	}
 	return t;
 }
+
+// The same turn, but this many times as far. Tilting the head tilts a magnified picture no further than any other
+static Quat Magnify(const Quat& q, double times)
+{
+	double s = q.w < 0 ? -1.0 : 1.0, len = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
+	if (times <= 1.0 || len < 1e-9) return q;
+	double angle = 2.0 * std::atan2(len, q.w * s) * s / len;
+	double x = q.x * angle * times, y = q.y * angle * times, z = q.z * angle;
+	double full = std::sqrt(x * x + y * y + z * z), k = std::sin(full * 0.5) / full;
+	Quat r; r.x = x * k; r.y = y * k; r.z = z * k; r.w = std::cos(full * 0.5);
+	return r;
+}
+
+// OpenTrack has a centre of its own that can be set by accident. It would push the game's view to one side by the same
+// angle wherever the player looks. A picture that has stopped following the head (a menu was open, the game has just
+// started) is off by a different angle each time, so an offset only counts once it was measured in two directions.
+struct CentreCheck
+{
+	double off[3] = {}, head[3] = {};
+	bool have = false;
+
+	static double Wrap(double d) { return d > 180.0 ? d - 360.0 : d < -180.0 ? d + 360.0 : d; }
+
+	// Head and picture have both been still for a moment. True = the picture is off by "off" everywhere
+	bool Add(const double headNow[3], const double picture[3])
+	{
+		if (std::fabs(picture[0]) + std::fabs(picture[1]) + std::fabs(picture[2]) < 0.02) return false; // no head angles in it
+		double now[3], worst = 0, apart = 0, moved = 0;
+		for (int i = 0; i < 3; ++i)
+		{
+			now[i] = Wrap(picture[i] - headNow[i]);
+			worst = std::max(worst, std::fabs(now[i]));
+			apart = std::max(apart, std::fabs(Wrap(now[i] - off[i])));
+			if (i < 2) moved = std::max(moved, std::fabs(Wrap(headNow[i] - head[i])));
+		}
+		if (worst <= 1.0) { have = false; return false; }
+		if (have && apart <= 1.0 && moved >= 8.0) { have = false; return true; }
+		if (!have || apart > 1.0)
+			for (int i = 0; i < 3; ++i) { off[i] = now[i]; head[i] = headNow[i]; }
+		have = true;
+		return false;
+	}
+};
 
 // Tiles of a layered picture: wide = column on the left, sharp = beside it
 static Tile WideTile(const FrameTag& t, int eye, int w, int h)
@@ -1046,14 +1175,80 @@ static Tile SharpTile(const FrameTag& t, int eye, int w, int h)
 	Tile r; r.x0 = x + eye * each; r.x1 = r.x0 + each; r.y0 = 0; r.y1 = h; return r;
 }
 
+// The game's picture with sharpening and contrast worked in, at the size the game drew it. Made once per game picture instead of
+// for each eye in each headset frame, which is less work for the graphics card and leaves the small shapes intact
+struct FinishedTex
+{
+	ID3D11Texture2D* tex = nullptr;
+	ID3D11ShaderResourceView* srv = nullptr;
+	ID3D11RenderTargetView* rtv = nullptr;
+	int w = 0, h = 0;
+	bool failed = false;
+	const SourceTex* of = nullptr;
+	float sharpen = 0, contrast = 0;
+	int parts = 0;
+
+	bool Create(ID3D11Device* dev, int width, int height)
+	{
+		Release();
+		w = width; h = height;
+		D3D11_TEXTURE2D_DESC d = {};
+		d.Width = width; d.Height = height; d.MipLevels = 1; d.ArraySize = 1;
+		d.Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+		d.SampleDesc.Count = 1;
+		d.Usage = D3D11_USAGE_DEFAULT;
+		d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+		return SUCCEEDED(dev->CreateTexture2D(&d, nullptr, &tex)) && SUCCEEDED(dev->CreateShaderResourceView(tex, nullptr, &srv)) &&
+			SUCCEEDED(dev->CreateRenderTargetView(tex, nullptr, &rtv));
+	}
+
+	// tag = the mod's 3D picture (tiles must not mix at their borders), nullptr = one flat picture. halves = side by side without the mod
+	ID3D11ShaderResourceView* Of(ID3D11Device* dev, ID3D11DeviceContext* ctx, ScreenRenderer& screen, SourceTex& src, const FrameTag* tag, bool halves, float sharp, float lift)
+	{
+		if ((sharp <= 0.0f && lift <= 0.0f) || failed) return src.srv;
+		int now = tag && tag->layered ? 4 : tag || halves ? 2 : 1;
+		if (src.finished && of == &src && sharp == sharpen && lift == contrast && now == parts) return srv;
+		if ((!tex || w != src.w || h != src.h) && !Create(dev, src.w, src.h))
+		{
+			Log("WARNING: no graphics memory for the finished picture. Sharpening and contrast are off.");
+			Release();
+			failed = true;
+			return src.srv;
+		}
+		if (lift > 0.0f) src.MakeSmall(ctx);
+		for (int i = 0; i < now; ++i)
+		{
+			Tile t; t.x1 = w; t.y1 = h;
+			if (now == 4) t = i < 2 ? WideTile(*tag, i, w, h) : SharpTile(*tag, i - 2, w, h);
+			else if (now == 2) { t.x0 = i * 0.5 * w; t.x1 = t.x0 + 0.5 * w; }
+			ScreenConstants k = {};
+			for (int c = 0; c < 4; ++c)
+			{
+				double x = (c & 1 ? t.x1 : t.x0) / w, y = (c & 2 ? t.y1 : t.y0) / h;
+				k.pos[c][0] = (float)(x * 2.0 - 1.0); k.pos[c][1] = (float)(1.0 - y * 2.0); k.pos[c][2] = 0.5f; k.pos[c][3] = 1.0f;
+				k.uv[c][0] = (float)x; k.uv[c][1] = (float)y;
+			}
+			k.lim[0] = (float)((t.x0 + 0.5) / w); k.lim[1] = (float)((t.y0 + 0.5) / h);
+			k.lim[2] = (float)((t.x1 - 0.5) / w); k.lim[3] = (float)((t.y1 - 0.5) / h);
+			k.fx[0] = 1.0f / (float)w; k.fx[1] = 1.0f / (float)h; k.fx[2] = sharp; k.fx[3] = lift;
+			screen.Draw(ctx, rtv, w, h, src.srv, k, i == 0, true);
+		}
+		src.finished = true;
+		of = &src; sharpen = sharp; contrast = lift; parts = now;
+		return srv;
+	}
+
+	void Release() { SafeRelease(rtv); SafeRelease(srv); SafeRelease(tex); of = nullptr; }
+};
+
 // Same bit layout as the mod draws. Only used by the self test.
 static double g_selfWide = 110.0, g_selfCant = 13.4; // self test: the mod's view for the headset being tried
 
 static const double kTestTurned[3] = {-9.0, 4.0, 6.0}; // the self test's right wide view was drawn from here
-static void StampTag(std::vector<uint32_t>& px, int width, const double a[3], double vfov, int seq, bool layered, bool uniform)
+static void StampTag(std::vector<uint32_t>& px, int width, const double a[3], double vfov, int seq, bool layered, bool uniform, int zoomEighths = 0)
 {
 	auto enc = [](double d) { return std::min(65535, std::max(0, (int)std::lround((d + 180.0) / 360.0 * 65535.0))); };
-	int yaw = enc(a[0]), pit = enc(a[1]), rol = enc(a[2]), fov = (int)std::lround(vfov * 10.0), flags = layered ? 5 : 1;
+	int yaw = enc(a[0]), pit = enc(a[1]), rol = enc(a[2]), fov = (int)std::lround(vfov * 10.0), flags = (layered ? 5 : 1) + zoomEighths * 8;
 	int turned[3] = {2047, 2047, 2047};
 	if (layered) for (int i = 0; i < 3; ++i) turned[i] = (int)std::lround((kTestTurned[i] + 45.0) / 90.0 * 4094.0);
 	int wide = layered ? (int)std::lround(g_selfWide * 10.0) : 0, cant = layered || uniform ? (int)std::lround(g_selfCant * 5.0) : 0, share = layered ? 76 : 0;
@@ -1241,7 +1436,7 @@ struct Capture
 		return true;
 	}
 
-	const SourceTex& Picture() const { return pic[front]; }
+	SourceTex& Picture() { return pic[front]; }
 
 	// Shows the newest desktop picture together with its tag. Returns true when a new one went up. Never blocks.
 	bool Update()
@@ -1298,6 +1493,7 @@ struct Capture
 					D3D11_BOX box = {(UINT)cx, (UINT)cy, 0, (UINT)(cx + w), (UINT)(cy + h), 1};
 					ID3D11Texture2D* back = pic[1 - front].tex;
 					ctx->CopySubresourceRegion(back, 0, 0, 0, 0, tex, 0, &box);
+					pic[1 - front].small = pic[1 - front].finished = false;
 					reader.Request(ctx, back, 0, 0);
 				}
 				tex->Release();
@@ -1640,6 +1836,30 @@ static std::wstring GameProfile(const Config& cfg)
 	return p;
 }
 
+// Eye image size at which a point of the game's picture gets a point of its own in the middle of the view. Larger only costs
+// memory, smaller throws detail away. The sharp middle's angle is a share of what the headset shows, set in the VR mod
+static double EyeScale(const Config& cfg, int pictureH, const XrFovf& fov, int fullH)
+{
+	const double r2d = 180.0 / 3.14159265358979;
+	double up = std::tan(fov.angleUp), down = std::tan(fov.angleDown), shown = 2.0 * std::max(std::fabs(fov.angleUp), std::fabs(fov.angleDown)) * r2d;
+	if (!(up - down > 0.2) || fullH <= 0) return 0.7;
+	double middle = 87.0;
+	bool soft = true;
+	if (FILE* f = _wfopen((GameProfile(cfg) + L"\\PalehorseVR\\settings.cfg").c_str(), L"rb"))
+	{
+		char line[512];
+		while (fgets(line, sizeof line, f))
+		{
+			if (!strncmp(line, "centre_fov=", 11)) middle = std::min(110.0, std::max(30.0, atof(line + 11)));
+			else if (!strncmp(line, "sharp_centre=", 13)) soft = atoi(line + 13) != 0;
+		}
+		fclose(f);
+	}
+	double angle = std::min(150.0, soft ? middle / 116.0 * shown : shown + 6.0);
+	double drawn = pictureH / (2.0 * std::tan(angle * 0.5 / r2d)), whole = fullH / (up - down);
+	return std::min(1.0, std::max(0.6, drawn / whole));
+}
+
 static void WriteHeadsetFile(const HeadsetShape& s, const char* name, const Config& cfg)
 {
 	std::wstring dir = GameProfile(cfg);
@@ -1657,14 +1877,194 @@ static void WriteHeadsetFile(const HeadsetShape& s, const char* name, const Conf
 	int n = snprintf(text, sizeof text,
 		"# Written by PCVR Viewer each time it starts: what this headset shows. The VR mod reads it when 3D goes on.\r\n"
 		"# Degrees each eye sees to the outside, to the nose, and up or down. Eye distance in metres.\r\n"
-		"headset=%s\r\noutward=%.2f\r\ninward=%.2f\r\nheight=%.2f\r\nipd=%.4f\r\n",
-		clean.c_str(), s.outward, s.inward, s.height, s.ipd);
+		"headset=%s\r\noutward=%.2f\r\ninward=%.2f\r\nheight=%.2f\r\nipd=%.4f\r\n"
+		"# Metres of head movement at the full value of the game's tracking input\r\n"
+		"head_range=%.3f\r\n",
+		clean.c_str(), s.outward, s.inward, s.height, s.ipd, cfg.send_pose ? 20.0 / cfg.translation_scale : 0.0);
 	FILE* f = _wfopen((dir + L"\\headset.cfg").c_str(), L"wb");
 	if (!f) { Log("headset.cfg could not be written."); return; }
 	fwrite(text, 1, (size_t)std::min(n, (int)sizeof text - 1), f);
 	fclose(f);
 	Log("Told the VR mod about this headset (headset.cfg).");
 }
+
+// -------------------------------------------------------------------------------------
+// Hand controllers. Their position and buttons go to the VR mod through a small file in the game's profile folder,
+// which the mod reads with the game's own file functions. 32 numbers (float), always written in one go:
+//   0 = 9801, 1 = counter, 2 = tracked (1 left, 2 right), 3-5 = head position,
+//   then for the left hand from 6 and for the right hand from 18: position (3), direction it points in (yaw, pitch, roll),
+//   trigger, grip, stick to the right, stick up, buttons (1 = A, 2 = B, 4 = stick pressed), unused, and at 31 the counter again.
+// Metres and degrees, from the point and the direction of the last recentre, signs as for the head: right, up, backwards.
+// -------------------------------------------------------------------------------------
+static void QuatToAngles(const Quat& q, double a[3])
+{
+	double m[3][3];
+	QToMatrix(q, m);
+	const double r2d = 180.0 / 3.14159265358979;
+	a[0] = std::atan2(m[2][0], m[0][0]) * r2d;
+	a[1] = std::atan2(-m[1][2], m[1][1]) * r2d;
+	a[2] = std::asin(std::max(-1.0, std::min(1.0, m[1][0]))) * r2d;
+}
+
+struct Hands
+{
+	XrActionSet set = XR_NULL_HANDLE;
+	XrAction aim = XR_NULL_HANDLE, grip = XR_NULL_HANDLE, trigger = XR_NULL_HANDLE, squeeze = XR_NULL_HANDLE, stick = XR_NULL_HANDLE;
+	XrAction press = XR_NULL_HANDLE, a = XR_NULL_HANDLE, b = XR_NULL_HANDLE;
+	XrPath side[2] = {};
+	XrSpace aimSpace[2] = {}, gripSpace[2] = {};
+	HANDLE file = INVALID_HANDLE_VALUE;
+	float out[32] = {};
+	int count = 0, written = 0, tracked = 0;
+	bool ready = false, seen[2] = {};
+
+	static XrPath Path(const char* text) { XrPath p = XR_NULL_PATH; xrStringToPath(g_instance, text, &p); return p; }
+
+	bool Action(XrAction& to, const char* name, const char* shown, XrActionType type)
+	{
+		XrActionCreateInfo i = {XR_TYPE_ACTION_CREATE_INFO};
+		strncpy(i.actionName, name, sizeof i.actionName - 1);
+		strncpy(i.localizedActionName, shown, sizeof i.localizedActionName - 1);
+		i.actionType = type; i.countSubactionPaths = 2; i.subactionPaths = side;
+		return XR_SUCCEEDED(xrCreateAction(set, &i, &to));
+	}
+
+	// Without controllers everything else still works, so nothing here ends the program
+	bool Init(XrSession session)
+	{
+		XrActionSetCreateInfo si = {XR_TYPE_ACTION_SET_CREATE_INFO};
+		strcpy(si.actionSetName, "hands"); strcpy(si.localizedActionSetName, "Hands");
+		side[0] = Path("/user/hand/left"); side[1] = Path("/user/hand/right");
+		if (XR_FAILED(xrCreateActionSet(g_instance, &si, &set)) ||
+			!Action(aim, "aim", "Pointing direction", XR_ACTION_TYPE_POSE_INPUT) || !Action(grip, "grip", "Hand", XR_ACTION_TYPE_POSE_INPUT) ||
+			!Action(trigger, "trigger", "Trigger", XR_ACTION_TYPE_FLOAT_INPUT) || !Action(squeeze, "squeeze", "Grip", XR_ACTION_TYPE_FLOAT_INPUT) ||
+			!Action(stick, "stick", "Stick", XR_ACTION_TYPE_VECTOR2F_INPUT) || !Action(press, "press", "Stick pressed", XR_ACTION_TYPE_BOOLEAN_INPUT) ||
+			!Action(a, "a", "Button A", XR_ACTION_TYPE_BOOLEAN_INPUT) || !Action(b, "b", "Button B", XR_ACTION_TYPE_BOOLEAN_INPUT))
+			{ Log("Controllers: could not be set up, going on without them."); return false; }
+
+		struct Bind { XrAction action; const char* left; const char* right; };
+		struct Kind { const char* profile; std::vector<Bind> binds; };
+		const Bind pose1 = {aim, "aim/pose", "aim/pose"}, pose2 = {grip, "grip/pose", "grip/pose"}, pull = {trigger, "trigger/value", "trigger/value"},
+			hold = {squeeze, "squeeze/value", "squeeze/value"}, move = {stick, "thumbstick", "thumbstick"}, down = {press, "thumbstick/click", "thumbstick/click"};
+		const Kind kinds[] = {
+			{"/interaction_profiles/valve/index_controller", {pose1, pose2, pull, hold, move, down, {a, "a/click", "a/click"}, {b, "b/click", "b/click"}}},
+			{"/interaction_profiles/oculus/touch_controller", {pose1, pose2, pull, hold, move, down, {a, "x/click", "a/click"}, {b, "y/click", "b/click"}}},
+			{"/interaction_profiles/htc/vive_controller", {pose1, pose2, pull, {squeeze, "squeeze/click", "squeeze/click"}, {stick, "trackpad", "trackpad"},
+				{press, "trackpad/click", "trackpad/click"}, {b, "menu/click", "menu/click"}}},
+			{"/interaction_profiles/khr/simple_controller", {pose1, pose2, {trigger, "select/click", "select/click"}, {b, "menu/click", "menu/click"}}}};
+		int known = 0;
+		for (const Kind& k : kinds)
+		{
+			std::vector<XrActionSuggestedBinding> all;
+			for (const Bind& x : k.binds)
+			{
+				all.push_back({x.action, Path((std::string("/user/hand/left/input/") + x.left).c_str())});
+				all.push_back({x.action, Path((std::string("/user/hand/right/input/") + x.right).c_str())});
+			}
+			XrInteractionProfileSuggestedBinding s = {XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
+			s.interactionProfile = Path(k.profile); s.countSuggestedBindings = (uint32_t)all.size(); s.suggestedBindings = all.data();
+			XrResult r = xrSuggestInteractionProfileBindings(g_instance, &s);
+			if (XR_SUCCEEDED(r)) ++known;
+			else Log("Controllers: the headset software does not take %s (%s).", k.profile, XrStr(r).c_str());
+		}
+		XrSessionActionSetsAttachInfo at = {XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
+		at.countActionSets = 1; at.actionSets = &set;
+		if (known == 0 || XR_FAILED(xrAttachSessionActionSets(session, &at))) { Log("Controllers: not available, going on without them."); return false; }
+		for (int h = 0; h < 2; ++h)
+		{
+			XrActionSpaceCreateInfo c = {XR_TYPE_ACTION_SPACE_CREATE_INFO};
+			c.poseInActionSpace.orientation.w = 1.0f; c.subactionPath = side[h];
+			c.action = aim;
+			if (XR_FAILED(xrCreateActionSpace(session, &c, &aimSpace[h]))) return false;
+			c.action = grip;
+			if (XR_FAILED(xrCreateActionSpace(session, &c, &gripSpace[h]))) return false;
+		}
+		ready = true;
+		return true;
+	}
+
+	void OpenFile(const std::wstring& profile)
+	{
+		DWORD at = profile.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(profile.c_str());
+		if (at == INVALID_FILE_ATTRIBUTES || !(at & FILE_ATTRIBUTE_DIRECTORY)) return;
+		CreateDirectoryW((profile + L"\\PalehorseVR").c_str(), nullptr);
+		// "Temporary" keeps it in memory, so 90 updates a second do not wear out the disk
+		file = CreateFileW((profile + L"\\PalehorseVR\\hands.cfg").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+			CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+		if (file == INVALID_HANDLE_VALUE) Log("Controllers: hands.cfg could not be written.");
+	}
+
+	void Send()
+	{
+		if (file == INVALID_HANDLE_VALUE || (tracked == 0 && written == 0)) return;
+		count = (count + 1) & 0xFFFF;
+		out[0] = 9801.0f; out[1] = out[31] = (float)count; out[2] = (float)tracked;
+		OVERLAPPED start = {};
+		DWORD n = 0;
+		WriteFile(file, out, sizeof out, &n, &start);
+		written = tracked;
+	}
+
+	void Update(XrSession session, XrSpace room, XrTime when, const Quat& refQ, const Vec3& refP, const Vec3& headPos)
+	{
+		if (!ready) return;
+		XrActiveActionSet active = {set, XR_NULL_PATH};
+		XrActionsSyncInfo sync = {XR_TYPE_ACTIONS_SYNC_INFO};
+		sync.countActiveActionSets = 1; sync.activeActionSets = &active;
+		tracked = 0;
+		if (xrSyncActions(session, &sync) == XR_SUCCESS) // another answer = the headset is showing something else
+			for (int h = 0; h < 2; ++h) Read(session, room, when, refQ, refP, h);
+		out[3] = (float)headPos.x; out[4] = (float)headPos.y; out[5] = (float)headPos.z;
+		Send();
+	}
+
+	void Read(XrSession session, XrSpace room, XrTime when, const Quat& refQ, const Vec3& refP, int h)
+	{
+		const XrSpaceLocationFlags need = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
+		XrSpaceLocation where = {XR_TYPE_SPACE_LOCATION}, points = {XR_TYPE_SPACE_LOCATION};
+		if (XR_FAILED(xrLocateSpace(gripSpace[h], room, when, &where)) || (where.locationFlags & need) != need) return;
+		if (XR_FAILED(xrLocateSpace(aimSpace[h], room, when, &points)) || (points.locationFlags & need) != need) return;
+		float* o = out + 6 + h * 12;
+		Vec3 d; d.x = where.pose.position.x - refP.x; d.y = where.pose.position.y - refP.y; d.z = where.pose.position.z - refP.z;
+		d = QRotate(QConj(refQ), d);
+		Quat q; q.x = points.pose.orientation.x; q.y = points.pose.orientation.y; q.z = points.pose.orientation.z; q.w = points.pose.orientation.w;
+		double angles[3];
+		QuatToAngles(QMul(QConj(refQ), q), angles);
+		o[0] = (float)d.x; o[1] = (float)d.y; o[2] = (float)d.z;
+		for (int i = 0; i < 3; ++i) o[3 + i] = (float)angles[i];
+
+		XrActionStateGetInfo g = {XR_TYPE_ACTION_STATE_GET_INFO};
+		g.subactionPath = side[h];
+		auto number = [&](XrAction what) { XrActionStateFloat s = {XR_TYPE_ACTION_STATE_FLOAT}; g.action = what; return XR_SUCCEEDED(xrGetActionStateFloat(session, &g, &s)) && s.isActive ? s.currentState : 0.0f; };
+		auto button = [&](XrAction what) { XrActionStateBoolean s = {XR_TYPE_ACTION_STATE_BOOLEAN}; g.action = what; return XR_SUCCEEDED(xrGetActionStateBoolean(session, &g, &s)) && s.isActive && s.currentState; };
+		o[6] = number(trigger); o[7] = number(squeeze);
+		XrActionStateVector2f v = {XR_TYPE_ACTION_STATE_VECTOR2F};
+		g.action = stick;
+		bool have = XR_SUCCEEDED(xrGetActionStateVector2f(session, &g, &v)) && v.isActive;
+		o[8] = have ? v.currentState.x : 0.0f; o[9] = have ? v.currentState.y : 0.0f;
+		o[10] = (float)((button(a) ? 1 : 0) + (button(b) ? 2 : 0) + (button(press) ? 4 : 0));
+		tracked |= 1 << h;
+		if (!seen[h])
+		{
+			seen[h] = true;
+			XrInteractionProfileState p = {XR_TYPE_INTERACTION_PROFILE_STATE};
+			char name[XR_MAX_PATH_LENGTH] = "unknown";
+			uint32_t n = 0;
+			if (XR_SUCCEEDED(xrGetCurrentInteractionProfile(session, side[h], &p)) && p.interactionProfile != XR_NULL_PATH)
+				xrPathToString(g_instance, p.interactionProfile, sizeof name, &n, name);
+			Log("Controllers: %s hand found (%s).", h == 0 ? "left" : "right", name);
+		}
+	}
+
+	// Tells the mod that there are no hands any more
+	void Close()
+	{
+		tracked = 0;
+		Send();
+		if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+		file = INVALID_HANDLE_VALUE;
+	}
+};
 
 static volatile bool g_quit = false, g_finished = false;
 static BOOL WINAPI CtrlHandler(DWORD what)
@@ -1983,6 +2383,7 @@ int main()
 	ScreenRenderer screen;
 	if (!screen.Init(dev))
 		return fail("ERROR: cannot set up drawing.");
+	FinishedTex finished;
 
 	// ---- Session
 	XrGraphicsBindingD3D11KHR gb = {XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};
@@ -2008,6 +2409,9 @@ int main()
 	if (XR_FAILED(xrCreateReferenceSpace(session, &rsci, &localSpace)))
 		return fail("ERROR: cannot create the LOCAL space.");
 
+	Hands hands;
+	if (cfg.controllers && !selfTest && hands.Init(session)) hands.OpenFile(GameProfile(cfg));
+
 	// Swapchain format: prefer sRGB so the picture keeps its brightness
 	DXGI_FORMAT scFormat = DXGI_FORMAT_UNKNOWN;
 	{
@@ -2024,13 +2428,8 @@ int main()
 		if (scFormat == DXGI_FORMAT_UNKNOWN)
 			return fail("ERROR: the runtime offers no 8-bit colour swapchain format.");
 	}
-	int eyeW = std::max(256, (int)(recW * cfg.render_scale)) & ~3, eyeH = std::max(256, (int)(recH * cfg.render_scale)) & ~3;
-	if (g_link.d) { g_link.d->eyeW = eyeW; g_link.d->eyeH = eyeH; }
-	Log("Eye images: %dx%d each (render_scale %.2f), DXGI format %d", eyeW, eyeH, cfg.render_scale, (int)scFormat);
+	int eyeW = 0, eyeH = 0; // the eye images are made as soon as the headset has told what it shows
 	Swapchain sc[2];
-	for (int e = 0; e < 2; ++e)
-		if (!sc[e].Create(session, dev, scFormat, eyeW, eyeH))
-			return fail("ERROR: cannot create the eye images.");
 
 	PoseSender sender;
 	if (cfg.send_pose)
@@ -2075,8 +2474,8 @@ int main()
 	size_t sentAt = 0;
 	double delayMs = -1.0;
 
-	// OpenTrack has a centre of its own that can be set by accident. It would push the game's view to one side,
-	// so the difference between the head and the picture is measured while the head is still and taken out again.
+	// Takes a centre that was set in OpenTrack by accident out again, see CentreCheck
+	CentreCheck centre;
 	double centreFix[3] = {};     // degrees added to yaw, pitch, roll before they are sent
 	double lastTag[3] = {};
 	int tagStill = 0;             // pictures in a row with the same head angles
@@ -2141,7 +2540,7 @@ int main()
 				Sanitize(c);
 				for (Config* t : {&cfg, &savedCfg})
 				{
-					t->sharpen = c.sharpen; t->menu_vfov = c.menu_vfov; t->steady = c.steady; t->swap_eyes = c.swap_eyes;
+					t->sharpen = c.sharpen; t->contrast = c.contrast; t->menu_vfov = c.menu_vfov; t->steady = c.steady; t->swap_eyes = c.swap_eyes;
 					t->stream_width = c.stream_width; t->stream_hfov = c.stream_hfov;
 					t->stream_smooth = c.stream_smooth; t->stream_level = c.stream_level;
 					t->render_scale = c.render_scale; t->runtime = c.runtime; t->monitor = c.monitor;
@@ -2300,17 +2699,12 @@ int main()
 			headNow = rq;
 			Vec3 d; d.x = p.x - refP.x; d.y = p.y - refP.y; d.z = p.z - refP.z;
 			Vec3 rp = QRotate(QConj(refQ), d);
-			double m[3][3];
-			QToMatrix(rq, m);
-			const double r2d = 180.0 / 3.14159265358979;
 			double out[6];
 			// Same conventions as OpenTrack's own "Valve SteamVR" input (tracker-steamvr/steamvr.cpp)
 			out[0] = -rp.x * cfg.translation_scale;
 			out[1] = rp.y * cfg.translation_scale;
 			out[2] = rp.z * cfg.translation_scale;
-			out[3] = std::atan2(m[2][0], m[0][0]) * r2d;
-			out[4] = std::atan2(-m[1][2], m[1][1]) * r2d;
-			out[5] = std::asin(std::max(-1.0, std::min(1.0, m[1][0]))) * r2d;
+			QuatToAngles(rq, out + 3);
 			memcpy(lastSent, out, sizeof out);
 			sent[sentAt].t = GetTickCount();
 			for (int i = 0; i < 3; ++i) sent[sentAt].a[i] = out[3 + i];
@@ -2323,6 +2717,7 @@ int main()
 			}
 			if (!posePaused)
 				sender.Send(out);
+			hands.Update(session, localSpace, fs.predictedDisplayTime, refQ, refP, rp);
 		}
 
 		// How old is the picture? Find when these head angles were sent (only meaningful while the head turns)
@@ -2366,19 +2761,13 @@ int main()
 			for (int i = 0; i < 3; ++i) still = still && hi[i] - lo[i] < 1.0;
 			if (still)
 			{
-				double off[3], worst = 0;
-				for (int i = 0; i < 3; ++i)
+				double head[3];
+				for (int i = 0; i < 3; ++i) head[i] = sum[i] / n;
+				if (centre.Add(head, now))
 				{
-					off[i] = now[i] - sum[i] / n;
-					if (off[i] > 180.0) off[i] -= 360.0;
-					if (off[i] < -180.0) off[i] += 360.0;
-					worst = std::max(worst, std::fabs(off[i]));
-				}
-				if (worst > 1.0)
-				{
-					for (int i = 0; i < 3; ++i) centreFix[i] -= off[i];
+					for (int i = 0; i < 3; ++i) centreFix[i] -= centre.off[i];
 					centreFixAt = t;
-					Log("OpenTrack's own centre was off by yaw %.1f pitch %.1f roll %.1f - corrected.", off[0], off[1], off[2]);
+					Log("OpenTrack's own centre was off by yaw %.1f pitch %.1f roll %.1f - corrected.", centre.off[0], centre.off[1], centre.off[2]);
 				}
 			}
 		}
@@ -2391,6 +2780,17 @@ int main()
 		uint32_t lvCount = 0;
 		bool viewsOk = XR_SUCCEEDED(xrLocateViews(session, &lvi, &lvs, 2, &lvCount, lv)) && lvCount == 2 &&
 			(lvs.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT);
+
+		if (viewsOk && !eyeW)
+		{
+			double scale = cfg.render_scale > 0.0f ? cfg.render_scale : EyeScale(cfg, capOk ? cap.ch : srcH, lv[0].fov, (int)recH);
+			eyeW = std::max(256, (int)(recW * scale)) & ~3; eyeH = std::max(256, (int)(recH * scale)) & ~3;
+			if (g_link.d) { g_link.d->eyeW = eyeW; g_link.d->eyeH = eyeH; }
+			Log("Eye images: %dx%d each (render_scale %.2f%s), DXGI format %d", eyeW, eyeH, scale, cfg.render_scale > 0.0f ? "" : ", automatic", (int)scFormat);
+			for (int e = 0; e < 2; ++e)
+				if (!sc[e].Create(session, dev, scFormat, eyeW, eyeH))
+					return fail("ERROR: cannot create the eye images.");
+		}
 
 		if (viewsOk && !geometryLogged)
 		{
@@ -2423,7 +2823,7 @@ int main()
 
 		if (fs.shouldRender && viewsOk)
 		{
-			const SourceTex& src = (selfTest || cfg.mode == MODE_TEST || !capOk) ? testTex : cap.Picture();
+			SourceTex& src = (selfTest || cfg.mode == MODE_TEST || !capOk) ? testTex : cap.Picture();
 
 			// With the VR mod: 3D while the picture carries a tag, a still flat screen in front while it does not (menus)
 			bool sbs = cfg.mode != MODE_FLAT;
@@ -2440,6 +2840,12 @@ int main()
 				// Head position the picture was drawn for, rebuilt from the angles in the tag
 				turn = QMul(QConj(headNow), AnglesToQuat(tag.yaw, tag.pitch, tag.roll));
 			}
+			// Only the game's 3D picture. Menus and flat screens stay as they are
+			float contrast = sbs && tagged && !menu ? cfg.contrast : 0.0f;
+			if (&src == &testTex && freshPicture) src.small = src.finished = false;
+			ID3D11ShaderResourceView* shown = finished.Of(dev, ctx, screen, src, tagged && !menu ? &tag : nullptr, sbs && !menu, cfg.sharpen, contrast);
+			// A magnified middle also magnifies head movement
+			Quat zoomed = tagged ? Magnify(turn, tag.zoom) : turn;
 			double vfov = menu ? cfg.menu_vfov : (tagged && tag.vfov > 10.0 ? tag.vfov : cfg.vfov_deg);
 			int topRows = tagged ? TAG_H + 1 : 0;
 
@@ -2472,15 +2878,15 @@ int main()
 					out.y = std::sin(half); out.w = std::cos(half);
 					if (tag.older[part])
 						out = QMul(AnglesToQuat(tag.turned[0], tag.turned[1], tag.turned[2]), out);
-					BuildScreen(k, c, width, height, eyeQ[e], eyeP[e], lv[e].fov, tile, src.w, src.h, QMul(turn, out), topRows, cfg.sharpen, 0.0, cfg.steady ? 4.0 : 1.0);
-					screen.Draw(ctx, sc[e].rtvs[idx], eyeW, eyeH, src.srv, k, true);
+					BuildScreen(k, c, width, height, eyeQ[e], eyeP[e], lv[e].fov, tile, src.w, src.h, QMul(turn, out), topRows, 0.0, cfg.steady ? 4.0 : 1.0);
+					screen.Draw(ctx, sc[e].rtvs[idx], eyeW, eyeH, shown, k, true);
 
 					// Sharp middle on top, blended in over its outer 3 degrees or so
 					tile = SharpTile(tag, part, src.w, src.h);
 					height = 2.0 * cfg.distance_m * std::tan(vfov * 0.5 * d2r);
 					width = height * (tile.x1 - tile.x0) / (tile.y1 - tile.y0);
-					BuildScreen(k, c, width, height, eyeQ[e], eyeP[e], lv[e].fov, tile, src.w, src.h, turn, 0, cfg.sharpen, cfg.distance_m * 0.07);
-					screen.Draw(ctx, sc[e].rtvs[idx], eyeW, eyeH, src.srv, k, false);
+					BuildScreen(k, c, width, height, eyeQ[e], eyeP[e], lv[e].fov, tile, src.w, src.h, zoomed, 0, cfg.distance_m * 0.07);
+					screen.Draw(ctx, sc[e].rtvs[idx], eyeW, eyeH, shown, k, false);
 				}
 				else
 				{
@@ -2507,9 +2913,9 @@ int main()
 					double half = game ? (part == 0 ? tag.cant : -tag.cant) * d2r * 0.5 : 0.0;
 					Quat out;
 					out.y = std::sin(half); out.w = std::cos(half);
-					BuildScreen(k, c, width, height, eyeQ[e], eyeP[e], lv[e].fov, tile, src.w, src.h, QMul(turn, out), topRows, cfg.sharpen, 0.0,
+					BuildScreen(k, c, width, height, eyeQ[e], eyeP[e], lv[e].fov, tile, src.w, src.h, QMul(turn, out), topRows, 0.0,
 						game && cfg.steady ? 4.0 : 1.0);
-					screen.Draw(ctx, sc[e].rtvs[idx], eyeW, eyeH, src.srv, k, true);
+					screen.Draw(ctx, sc[e].rtvs[idx], eyeW, eyeH, shown, k, true);
 				}
 				sc[e].ReleaseImage();
 
@@ -2546,15 +2952,15 @@ int main()
 					else { tile.x0 = part * 0.5 * src.w; tile.x1 = tile.x0 + 0.5 * src.w; tile.y1 = src.h; }
 					double height = 2.0 * cfg.distance_m * std::tan((layered ? tag.wideFov : vfov) * 0.5 * d2r);
 					double width = height * (tile.x1 - tile.x0) / (tile.y1 - tile.y0);
-					BuildScreen(k, c, width, height, Quat(), Vec3(), flat, tile, src.w, src.h, QMul(aim, out), topRows, cfg.sharpen, 0.0, 4.0);
-					screen.Draw(ctx, pilot.rtv, pilot.w, pilot.h, src.srv, k, true);
+					BuildScreen(k, c, width, height, Quat(), Vec3(), flat, tile, src.w, src.h, QMul(aim, out), topRows, 0.0, 4.0);
+					screen.Draw(ctx, pilot.rtv, pilot.w, pilot.h, shown, k, true);
 					if (layered)
 					{
 						tile = SharpTile(tag, part, src.w, src.h);
 						height = 2.0 * cfg.distance_m * std::tan(vfov * 0.5 * d2r);
 						width = height * (tile.x1 - tile.x0) / (tile.y1 - tile.y0);
-						BuildScreen(k, c, width, height, Quat(), Vec3(), flat, tile, src.w, src.h, aim, 0, cfg.sharpen, cfg.distance_m * 0.07);
-						screen.Draw(ctx, pilot.rtv, pilot.w, pilot.h, src.srv, k, false);
+						BuildScreen(k, c, width, height, Quat(), Vec3(), flat, tile, src.w, src.h, aim, 0, cfg.distance_m * 0.07);
+						screen.Draw(ctx, pilot.rtv, pilot.w, pilot.h, shown, k, false);
 					}
 				}
 				else
@@ -2564,7 +2970,7 @@ int main()
 					double width = 2.0 * cfg.distance_m * std::tan(flat.angleRight), height = width * src.h / src.w;
 					double most = 2.0 * cfg.distance_m * std::tan(flat.angleUp);
 					if (height > most) { width *= most / height; height = most; }
-					BuildScreen(k, c, width, height, Quat(), Vec3(), flat, tile, src.w, src.h, Quat(), 0, 0.0f, 0.0);
+					BuildScreen(k, c, width, height, Quat(), Vec3(), flat, tile, src.w, src.h, Quat(), 0, 0.0);
 					screen.Draw(ctx, pilot.rtv, pilot.w, pilot.h, src.srv, k, true);
 				}
 				pilot.Show();
@@ -2627,9 +3033,11 @@ int main()
 	if (session != XR_NULL_HANDLE) xrDestroySession(session);
 	if (g_instance != XR_NULL_HANDLE) xrDestroyInstance(g_instance);
 	cap.Release();
+	hands.Close();
 	testTex.Release();
 	selfReader.Release();
 	pilot.Close();
+	finished.Release();
 	screen.Release();
 	SafeRelease(ctx);
 	SafeRelease(dev);

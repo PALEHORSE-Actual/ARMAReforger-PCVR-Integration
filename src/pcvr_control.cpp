@@ -31,7 +31,7 @@
 #include "pcvr_screen.h"
 
 static const wchar_t* APP_TITLE = L"PCVR Control - PALEHORSE";
-static const char* APP_VERSION = "0.6.5";
+static const char* APP_VERSION = "0.7.0";
 static const wchar_t* MOD_GUID = L"6A8D57771419BE60";
 static const wchar_t* PROFILE_NAME = L"PALEHORSE VR.ini";
 static const wchar_t* OT_KEY = L"Software\\opentrack-2.3\\OrganizationDefaults";
@@ -286,7 +286,7 @@ enum
 	ID_START = 100, ID_WITH_GAME, ID_WITH_OPENTRACK, ID_RUNTIME, ID_SCREEN_VR, ID_SCREEN_AFTER,
 	ID_FIX = 120, // one per row of the checks
 	ID_QUALITY = 140, ID_EDGES, ID_EDGE_SIZE, ID_HUD, ID_HUD_SIZE, ID_SCALE, ID_LIMIT,
-	ID_SHARPEN = 160, ID_EYE_SIZE, ID_STREAM, ID_STREAM_WIDTH, ID_CALM,
+	ID_SHARPEN = 160, ID_CONTRAST, ID_EYE_SIZE, ID_STREAM, ID_STREAM_WIDTH, ID_CALM,
 	ID_CENTRE = 180, ID_TEST, ID_REPORT, ID_FOLDER,
 	ID_TIMER = 1, ID_SAVE_TIMER = 2
 };
@@ -318,6 +318,7 @@ static DWORD g_startGameAt; // START pressed: open the game as soon as the heads
 static std::wstring g_lastError;
 
 struct Slider { HWND bar, value; const wchar_t* unit; int id; };
+static const int EYE_SIZE_AUTO = 39; // left end of the size slider: the viewer picks the size itself
 static std::vector<Slider> g_sliders;
 static std::vector<ScreenMode> g_screens; // what the game's monitor offers, in the order of the two lists
 
@@ -365,7 +366,11 @@ static void SetText(HWND h, const std::wstring& t)
 
 static void ShowSliderValues()
 {
-	for (auto& s : g_sliders) SetText(s.value, std::to_wstring(SendMessageW(s.bar, TBM_GETPOS, 0, 0)) + s.unit);
+	for (auto& s : g_sliders)
+	{
+		int at = (int)SendMessageW(s.bar, TBM_GETPOS, 0, 0);
+		SetText(s.value, s.id == ID_EYE_SIZE && at <= EYE_SIZE_AUTO ? L"Auto" : std::to_wstring(at) + s.unit);
+	}
 }
 
 static void SetSlider(int id, double v) { SendMessageW(Item(id), TBM_SETPOS, TRUE, (LPARAM)std::lround(v)); }
@@ -485,9 +490,11 @@ static void Build()
 
 	Group(L"Picture in the headset, and stream", 556, 134);
 	Label(L"Sharpening", 24, 580, 130);
-	Slide(154, 580, 380, ID_SHARPEN, 0, 100, L" %");
+	Slide(154, 580, 128, ID_SHARPEN, 0, 100, L" %");
+	Label(L"Contrast", 344, 580, 60);
+	Slide(406, 580, 128, ID_CONTRAST, 0, 100, L" %");
 	Label(L"Size (next start)", 24, 608, 130);
-	Slide(154, 608, 380, ID_EYE_SIZE, 40, 120, L" %");
+	Slide(154, 608, 380, ID_EYE_SIZE, EYE_SIZE_AUTO, 120, L" %");
 	g_streamButton = Button(L"Open stream view", 24, 634, 136, ID_STREAM);
 	Combo(168, 635, 116, ID_STREAM_WIDTH, {L"1280 x 720", L"1600 x 900", L"1920 x 1080"});
 	Label(L"Calm head movement", 300, 639, 136);
@@ -555,7 +562,10 @@ static void LoadViewerControls()
 {
 	g_viewer = ReadValues(g_at.viewerIni);
 	SetSlider(ID_SHARPEN, GetNum(g_viewer, "sharpen", 0.5) * 100);
-	SetSlider(ID_EYE_SIZE, GetNum(g_viewer, "render_scale", 0.7) * 100);
+	SetSlider(ID_CONTRAST, GetNum(g_viewer, "contrast", 0.4) * 100);
+	double size = GetNum(g_viewer, "render_scale", 0);
+	if (size <= 0 || (Get(g_viewer, "contrast").empty() && std::fabs(size - 0.7) < 0.001)) size = EYE_SIZE_AUTO * 0.01; // 0.70 was the old fixed size
+	SetSlider(ID_EYE_SIZE, size * 100);
 	SetSlider(ID_CALM, GetNum(g_viewer, "stream_smooth", 0.5) * 100);
 	int w = (int)GetNum(g_viewer, "stream_width", 1280);
 	SendMessageW(Item(ID_STREAM_WIDTH), CB_SETCURSEL, w >= 1800 ? 2 : w >= 1500 ? 1 : 0, 0);
@@ -616,7 +626,7 @@ static void SaveViewerControls()
 	const int widths[] = {1280, 1600, 1920};
 	int run = Pick(ID_RUNTIME);
 	Values v = {
-		{"sharpen", Num(Pos(ID_SHARPEN) * 0.01, 2)}, {"render_scale", Num(Pos(ID_EYE_SIZE) * 0.01, 2)},
+		{"sharpen", Num(Pos(ID_SHARPEN) * 0.01, 2)}, {"contrast", Num(Pos(ID_CONTRAST) * 0.01, 2)}, {"render_scale", Pos(ID_EYE_SIZE) <= EYE_SIZE_AUTO ? "0" : Num(Pos(ID_EYE_SIZE) * 0.01, 2)},
 		{"stream_smooth", Num(Pos(ID_CALM) * 0.01, 2)}, {"stream_width", std::to_string(widths[std::max(0, Pick(ID_STREAM_WIDTH))])},
 		{"runtime", run > 0 && run < (int)g_runtimes.size() ? g_runtimes[run] : ""},
 		{"screen_vr", PickedScreen(ID_SCREEN_VR).Key()}, {"screen_after", PickedScreen(ID_SCREEN_AFTER).Key()}};

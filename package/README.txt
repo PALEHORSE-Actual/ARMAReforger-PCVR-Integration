@@ -1,5 +1,5 @@
 PCVR - Arma Reforger in a VR headset, in real 3D and with head look
-PALEHORSE, version 0.6.5 (28 December 2026). Test version.
+PALEHORSE, version 0.7.0 (30 December 2026). Test version.
 
 
 WHAT IT IS
@@ -38,6 +38,18 @@ MONITOR RESOLUTION
   graphics driver, then open PCVR Control again.
 
 
+PICTURE AND HEAD MOVEMENT
+  Contrast           Lifts shapes out of haze and flat light, in the whole picture. 0 = off. It marks nothing and nobody.
+  Sharpening         Makes edges crisper. Too much makes leaves and grass shimmer.
+  Size               Pixels per eye. "Auto" (far left) keeps the sharpness of the game's picture without wasting graphics
+                     memory. Higher is heavier on the graphics card.
+  Leaning            Moves the camera in the game as far as your head really moves, within limits (VR mod 0.7.0 or newer).
+                     OpenTrack must pass X, Y and Z on, as PCVR Setup sets it up.
+  Zoom               Hold the game's focus button in 3D: the sharp middle is magnified, the edges stay as they are. Off, 1.5x, 2x
+                     or 3x in the game under Settings > VR.
+  VR controllers     Experimental and off unless you switch it on in the game under Settings > VR. On foot only.
+
+
 BATTLEYE
   BattlEye has not approved this program. It ran for 52 minutes on a server with BattlEye switched on, without a kick. That is
   one test on one PC, not a promise. On servers with BattlEye you use it at your own risk: a kick or a ban would hit your account.
@@ -48,6 +60,7 @@ IF SOMETHING IS WRONG
   Picture but no head look    OpenTrack must be tracking (see the checks). If it is, restart the game.
   Head look the wrong way     In OpenTrack: Options > Output, invert that axis.
   Flat screen in the headset  A menu is open, or 3D is off: F6.
+  View off to one side        Look straight ahead and press "Centre view".
   Picture lags                Lower "Render scale" or "Size", or set a frame limit of a third or half of the headset's rate.
   Headset at 14 fps           It fell asleep. Pick it up.
   Monitor still at VR size    Open PCVR Control: it puts it back. Otherwise restart the PC, or use Windows Settings > Display.

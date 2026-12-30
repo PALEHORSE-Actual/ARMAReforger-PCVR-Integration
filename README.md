@@ -59,6 +59,22 @@ It does nothing on the server itself, and players without a headset simply leave
 
 The first start measures the headset. The mod uses that from the next time 3D goes on: press F6 twice.
 
+### Picture and head movement
+
+In PCVR Control:
+
+| Setting | What it does |
+|---|---|
+| Contrast | Lifts shapes out of haze and flat light, in the whole picture. 0 is off. It marks nothing and nobody |
+| Sharpening | Makes edges crisper. Too much makes leaves and grass shimmer |
+| Size | Pixels per eye. **Auto** (far left) keeps the sharpness of the game's picture without wasting graphics memory |
+
+In the game, under Settings > VR (needs mod version 0.7.0 or newer):
+
+- **Leaning moves the camera** as far as your head really moves, within limits.
+- **Zoom on the focus button**: hold it in 3D and the sharp middle is magnified 1.5x, 2x or 3x. The edges stay as they are.
+- **Aim with VR controllers (experimental)**: off unless you switch it on. A first version for on foot only.
+
 ### Monitor resolution
 
 A sharper picture in the headset needs a high resolution on the monitor, but other games run faster on a lower one. Under **Checks**, choose both:
@@ -97,7 +113,8 @@ While 3D is off it shows everything on the game's monitor, **also your desktop**
 | Picture, but no head look | OpenTrack must be tracking, see the checks. If it is, restart the game. |
 | Head look goes the wrong way | OpenTrack: Options > Output, invert that axis. |
 | Flat screen in the headset | A menu is open, or 3D is off: F6. |
-| The picture lags | Lower "Render scale" or "Size", or set a frame limit. |
+| The picture lags | Lower "VR render scale" in the game, or "Size" in PCVR Control, or set a frame limit. |
+| The view is off to one side | Look straight ahead and press **Centre view**. |
 | Headset at 14 fps | It fell asleep. Pick it up. |
 | The monitor is still at the VR resolution | Open PCVR Control: it puts it back. Otherwise restart the PC, or set it in Windows under Settings > System > Display. |
 | Anything else | Press **Save report** and send the file. It leaves out player names, server addresses and your Windows user name. |

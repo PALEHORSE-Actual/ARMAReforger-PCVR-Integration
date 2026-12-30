@@ -15,6 +15,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
 #include <iphlpapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -244,6 +245,14 @@ struct Places
 			std::wstring p = Widen(RegText(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{63F53541-A29E-4B53-825A-9B6F876A2BD6}_is1", L"InstallLocation"));
 			if (!p.empty() && Exists(p + L"opentrack.exe")) openTrackExe = p + L"opentrack.exe";
 		}
+		if (openTrackExe.empty())
+			if (DWORD pid = FindProcess(L"opentrack.exe")) // unpacked into a folder of the player's own, but it is open
+				if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid))
+				{
+					DWORD n = MAX_PATH * 2;
+					if (QueryFullProcessImageNameW(h, 0, path, &n)) openTrackExe = path;
+					CloseHandle(h);
+				}
 
 		gameExe = Widen(Get(own, "game_exe"));
 		if (gameExe.empty()) gameExe = FindGame();
@@ -693,12 +702,22 @@ static void LetTheGameFindOpenTrack()
 		if (RegText(HKEY_CURRENT_USER, key, L"Path").empty()) SetRegText(key, L"Path", dir);
 }
 
-enum SetUpResult { SET_UP_OK, SET_UP_FAILED, SET_UP_OPENTRACK_OPEN, SET_UP_NO_OPENTRACK };
+// Also the exit codes for the installer
+enum SetUpResult { SET_UP_OK, SET_UP_FAILED, SET_UP_OPENTRACK_OPEN, SET_UP_NO_OPENTRACK, SET_UP_OWN_PROFILE };
 
-static SetUpResult DoSetUpOpenTrack()
+// The profile the player has chosen for our game, if it takes its input from something else, such as a webcam
+static std::wstring OwnGameProfile()
+{
+	std::wstring list = Widen(RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-list")), profile = TakeGameOut(list);
+	return profile == PROFILE_NAME || TakesOurInput(profile) ? L"" : profile;
+}
+
+// replace = the player agreed that our game no longer uses the profile they chose for it
+static SetUpResult DoSetUpOpenTrack(bool replace)
 {
 	if (g_at.openTrackExe.empty()) return SET_UP_NO_OPENTRACK;
 	if (FindProcess(L"opentrack.exe")) return SET_UP_OPENTRACK_OPEN; // it would write its old settings back
+	if (!replace && !OwnGameProfile().empty()) return SET_UP_OWN_PROFILE;
 	// A profile that already takes its input from the network is kept: first the game's own, then the selected one
 	std::wstring list = Widen(RegText(HKEY_CURRENT_USER, OT_KEY, L"executable-list")), profile = TakeGameOut(list);
 	if (!TakesOurInput(profile)) profile = SelectedProfile();
@@ -712,7 +731,9 @@ static SetUpResult DoSetUpOpenTrack()
 			"[opentrack-ui]\r\ncenter-at-startup=false\r\nkeycode-center=\r\nkeycode-zero=\r\n")) return SET_UP_FAILED;
 	}
 	list += std::wstring(1, (wchar_t)0x1e) + L"ArmaReforgerSteam.exe" + std::wstring(1, (wchar_t)0x1f) + profile;
-	if (!SetRegText(OT_KEY, L"executable-list", list) || !SetRegText(OT_KEY, L"executable-detector-enabled", L"true") ||
+	if (!SetRegText(OT_KEY, L"executable-list", list) || !SetRegText(OT_KEY, L"executable-detector-enabled", L"true")) return SET_UP_FAILED;
+	// OpenTrack changes to the game's profile by itself. The selected one is only set if OpenTrack was never used before
+	if (RegText(HKEY_CURRENT_USER, OT_KEY, L"settings-filename").empty() && !Exists(g_at.openTrackDir + L"\\default.ini") &&
 		!SetRegText(OT_KEY, L"settings-filename", profile)) return SET_UP_FAILED;
 	LetTheGameFindOpenTrack();
 	// Our profile passes the head angles on as they are, so the mod must not turn one round
@@ -724,9 +745,11 @@ static SetUpResult DoSetUpOpenTrack()
 static void SetUpOpenTrack()
 {
 	if (FindProcess(L"opentrack.exe")) { Tell(L"Close OpenTrack first, then press Set up again."); return; }
-	if (!Ask(L"This tells OpenTrack to take your head movement from the headset and to start tracking by itself when Arma Reforger runs. "
-		L"If needed it adds a profile called \"PALEHORSE VR\".\n\nYour other OpenTrack profiles are not changed. Go ahead?")) return;
-	Tell(DoSetUpOpenTrack() == SET_UP_OK ? L"Done. OpenTrack now starts tracking when the game runs." : L"OpenTrack's settings could not be changed.");
+	std::wstring own = OwnGameProfile(), text = L"This tells OpenTrack to take your head movement from the headset and to start tracking by itself when "
+		L"Arma Reforger runs. If needed it adds a profile called \"PALEHORSE VR\".\n\n";
+	if (!own.empty()) text += L"Arma Reforger uses your profile \"" + own + L"\" now and will use the other one instead. You can choose yours again in OpenTrack.\n\n";
+	if (!Ask((text + L"Your own OpenTrack profiles are not changed. Go ahead?").c_str())) return;
+	Tell(DoSetUpOpenTrack(true) == SET_UP_OK ? L"Done. OpenTrack now starts tracking when the game runs." : L"OpenTrack's settings could not be changed.");
 }
 
 // -------------------------------------------------------------------------------------
@@ -881,6 +904,30 @@ static void Start()
 	if (Checked(ID_WITH_OPENTRACK)) OpenOpenTrack();
 	if (!StartViewer(L"sbs")) return;
 	if (Checked(ID_WITH_GAME)) g_startGameAt = GetTickCount() | 1;
+}
+
+static void UseOpenTrack(const std::wstring& exe)
+{
+	g_at.openTrackExe = exe;
+	if (!ChangeValues(g_at.ownIni, {{"opentrack_exe", Narrow(exe)}})) g_lastError = L"The place of OpenTrack could not be saved. Is the folder write-protected?";
+}
+
+// Not found: it may be in a folder of the player's own
+static void GetOpenTrack()
+{
+	int answer = MessageBoxW(g_wnd, L"Do you already have OpenTrack on this PC?\n\nYes: show where opentrack.exe is.\nNo: open its download page.",
+		L"PCVR Control", MB_YESNOCANCEL | MB_ICONQUESTION);
+	if (answer == IDNO) ShellExecuteW(g_wnd, L"open", L"https://github.com/opentrack/opentrack/releases", nullptr, nullptr, SW_SHOWNORMAL);
+	if (answer != IDYES) return;
+	wchar_t file[MAX_PATH * 2] = L"";
+	OPENFILENAMEW o = {};
+	o.lStructSize = sizeof o;
+	o.hwndOwner = g_wnd;
+	o.lpstrFilter = L"opentrack.exe\0opentrack.exe\0";
+	o.lpstrFile = file; o.nMaxFile = MAX_PATH * 2;
+	o.lpstrTitle = L"Where is opentrack.exe?";
+	o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+	if (GetOpenFileNameW(&o)) UseOpenTrack(file);
 }
 
 // -------------------------------------------------------------------------------------
@@ -1206,7 +1253,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
 		{
 			switch (g_fix[id - ID_FIX])
 			{
-			case FIX_GET_OPENTRACK: ShellExecuteW(h, L"open", L"https://github.com/opentrack/opentrack/releases", nullptr, nullptr, SW_SHOWNORMAL); break;
+			case FIX_GET_OPENTRACK: GetOpenTrack(); break;
 			case FIX_SET_UP_OPENTRACK: SetUpOpenTrack(); break;
 			case FIX_OPEN_OPENTRACK: OpenOpenTrack(); break;
 			case FIX_BORDERLESS: MakeBorderless(); break;
@@ -1273,13 +1320,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int)
 {
 	g_inst = inst;
 	// For the installer: no window, no questions, the result is the exit code
-	if (args && wcsstr(args, L"--set-up-opentrack"))
+	const wchar_t* at = args ? wcsstr(args, L"--opentrack=") : nullptr;
+	bool setUp = args && wcsstr(args, L"--set-up-opentrack");
+	if (at || setUp)
 	{
 		g_at.Find(Values(), Values());
+		if (at) // "--opentrack=C:\\folder\\opentrack.exe": the player's own copy
+		{
+			std::wstring exe = at + 12;
+			UseOpenTrack(exe.substr(0, exe.find(L'"')));
+			if (!setUp) return g_lastError.empty() ? 0 : 1;
+		}
 		g_own = ReadValues(g_at.ownIni);
 		g_viewer = ReadValues(g_at.viewerIni);
 		g_at.Find(g_own, g_viewer);
-		return DoSetUpOpenTrack();
+		return DoSetUpOpenTrack(wcsstr(args, L"--replace") != nullptr);
 	}
 	HANDLE once = CreateMutexW(nullptr, FALSE, L"Local\\PALEHORSE_PCVR_Control");
 	if (once && GetLastError() == ERROR_ALREADY_EXISTS)

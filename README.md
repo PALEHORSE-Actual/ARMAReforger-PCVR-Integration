@@ -31,7 +31,9 @@ Two parts work together: **PCVR Viewer**, the Windows program on this page, and 
 1. Download **PCVR Setup.exe** from **Releases** on the right side of this page.
 2. Open it and press **Install**. The program is not signed, so Windows may warn: **More info** > **Run anyway**.
 
-That is all. The setup also downloads and installs [OpenTrack](https://github.com/opentrack/opentrack) (free, 200 MB, passes your head movement to the game) if you don't have it, and sets it up. Your other OpenTrack profiles stay as they are.
+That is all. The setup also downloads and installs [OpenTrack](https://github.com/opentrack/opentrack) (free, 200 MB, passes your head movement to the game) if you don't have it, and sets it up.
+
+**Already have OpenTrack?** The setup finds it and uses it, without downloading or installing anything. Your profiles stay as they are: it only adds one called "PALEHORSE VR" for Arma Reforger, and asks first if you already have your own profile for the game. If your copy is in an unusual folder, it asks where.
 
 To remove it: Windows Settings > Apps > PALEHORSE PCVR. OpenTrack has its own entry there.
 

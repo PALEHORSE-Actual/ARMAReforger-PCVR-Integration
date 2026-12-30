@@ -15,6 +15,7 @@ WHAT YOU NEED
   - The game's monitor plugged into the same graphics card as the headset. 3840 x 2160 is best, 2560 x 1440 works.
     PCVR Control can switch the resolution for you, see MONITOR RESOLUTION.
   - OpenTrack (free). PCVR Setup installs it and sets it up: https://github.com/opentrack/opentrack/releases
+    If you already have it, that one is used. Your own profiles stay as they are.
   - PALEHORSE - VR MOD on the server you join. Your game downloads it by itself.
 
 

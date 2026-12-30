@@ -9,7 +9,7 @@ echo PCVR_Control.exe ...
 cd src
 zig rc /:target x64 /fo ..\out\pcvr_control.res pcvr_control.rc || goto failed
 cd ..
-zig c++ -target x86_64-windows-gnu -O2 -std=c++17 -Iinclude -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-parameter -Wno-cast-function-type-mismatch -municode -Wl,--subsystem,windows -o out\PCVR_Control.exe src\pcvr_control.cpp out\pcvr_control.res -lcomctl32 -liphlpapi -lws2_32 -ladvapi32 -luser32 -lgdi32 -lshell32 -lole32 -ldxgi -luuid || goto failed
+zig c++ -target x86_64-windows-gnu -O2 -std=c++17 -Iinclude -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-parameter -Wno-cast-function-type-mismatch -municode -Wl,--subsystem,windows -o out\PCVR_Control.exe src\pcvr_control.cpp out\pcvr_control.res -lcomctl32 -lcomdlg32 -liphlpapi -lws2_32 -ladvapi32 -luser32 -lgdi32 -lshell32 -lole32 -ldxgi -luuid || goto failed
 copy /y package\*.* out >nul
 echo Done. Both programs are in the folder "out".
 pause

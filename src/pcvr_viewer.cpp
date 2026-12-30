@@ -53,7 +53,7 @@
 #include "pcvr_shared.h"
 #include "pcvr_screen.h"
 
-static const char* PCVR_VERSION = "0.7.2";
+static const char* PCVR_VERSION = "0.7.3";
 
 // -------------------------------------------------------------------------------------
 // Logging
@@ -2098,6 +2098,26 @@ struct Hands
 	}
 };
 
+// The game reads half a metre each way and no more. Whoever stands up or moves the chair further than that would lean without
+// effect from then on. So after a second out there the place counts as the new middle. That is a jump for the mod, which knows
+// a jump is no head movement and leaves the view where it is.
+struct PlaceFollower
+{
+	Vec3 middle;
+	DWORD since = 0;
+
+	Vec3 Sent(const Vec3& head, double range, DWORD now)
+	{
+		Vec3 d; d.x = head.x - middle.x; d.y = head.y - middle.y; d.z = head.z - middle.z;
+		if (std::max(std::fabs(d.x), std::max(std::fabs(d.y), std::fabs(d.z))) < range * 0.9) { since = 0; return d; }
+		if (!since) since = now ? now : 1;
+		if (now - since < 1000) return d;
+		since = 0; middle = head;
+		Log("The head moved more than a lean away from the centre: its new place is the middle now.");
+		return Vec3();
+	}
+};
+
 static volatile bool g_quit = false, g_finished = false;
 static BOOL WINAPI CtrlHandler(DWORD what)
 {
@@ -2477,6 +2497,7 @@ int main()
 	// ---- Loop
 	bool sessionRunning = false, exitRequested = false, done = false;
 	Keys keys;
+	PlaceFollower place;
 	Quat refQ; Vec3 refP; bool haveRef = false, recenter = false, posePaused = false;
 	double lastSent[6] = {};
 	uint64_t xrFrames = 0, lastXrFrames = 0, lastCapFrames = 0;
@@ -2724,7 +2745,7 @@ int main()
 				f = QRotate(q, f);
 				double heading = (f.x * f.x + f.z * f.z > 0.02) ? std::atan2(-f.x, -f.z) : 0.0;
 				refQ = Quat(); refQ.y = std::sin(heading * 0.5); refQ.w = std::cos(heading * 0.5);
-				refP = p; haveRef = true;
+				refP = p; haveRef = true; place = PlaceFollower();
 				if (recenter) Log("Head pose recentred.");
 				recenter = false;
 				menuPlace.open = false;
@@ -2733,11 +2754,14 @@ int main()
 			headNow = rq;
 			Vec3 d; d.x = p.x - refP.x; d.y = p.y - refP.y; d.z = p.z - refP.z;
 			Vec3 rp = QRotate(QConj(refQ), d);
+			Vec3 lean = rp; // the controllers stay measured from the true centre
+			if (loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT)
+				lean = place.Sent(rp, 20.0 / cfg.translation_scale, GetTickCount());
 			double out[6];
 			// Same conventions as OpenTrack's own "Valve SteamVR" input (tracker-steamvr/steamvr.cpp)
-			out[0] = -rp.x * cfg.translation_scale;
-			out[1] = rp.y * cfg.translation_scale;
-			out[2] = rp.z * cfg.translation_scale;
+			out[0] = -lean.x * cfg.translation_scale;
+			out[1] = lean.y * cfg.translation_scale;
+			out[2] = lean.z * cfg.translation_scale;
 			QuatToAngles(rq, out + 3);
 			memcpy(lastSent, out, sizeof out);
 			sent[sentAt].t = GetTickCount();

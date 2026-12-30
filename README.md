@@ -23,7 +23,7 @@ Two parts work together: **PCVR Viewer**, the Windows program on this page, and 
 
 - Windows 10 or 11
 - A headset that works with PC games: Pimax, or anything SteamVR, Meta Quest Link, Virtual Desktop or Varjo supports
-- The game's monitor plugged into the **same graphics card** as the headset. 3840 x 2160 is best, 2560 x 1440 works
+- The game's monitor plugged into the **same graphics card** as the headset. 3840 x 2160 is best, 2560 x 1440 works. PCVR Control can switch the resolution for you, see below
 - PALEHORSE - VR MOD on the server you join. Your game downloads it by itself
 
 ## Install
@@ -57,6 +57,20 @@ It does nothing on the server itself, and players without a headset simply leave
 
 The first start measures the headset. The mod uses that from the next time 3D goes on: press F6 twice.
 
+### Monitor resolution
+
+A sharper picture in the headset needs a high resolution on the monitor, but other games run faster on a lower one. Under **Checks**, choose both:
+
+- **Monitor during VR**: START switches the game's monitor to this. "Do not change" leaves it alone.
+- **after VR**: what it goes back to. "What it was before" is right for most people.
+
+It goes back when you press STOP, close PCVR Control or the headset picture ends by itself. If both programs were ended by force, open PCVR Control once. Restarting the PC puts it back too, because the VR resolution is never saved in Windows.
+
+- **Close the game before you press STOP.** Otherwise its window may keep the higher resolution.
+- The lists show what your monitor and graphics driver offer. If a 2560 x 1440 monitor has no 3840 x 2160 in the list, switch on **Virtual Super Resolution** (AMD) or **DSR** (NVIDIA) in the graphics driver, then open PCVR Control again.
+- What was switched, and when, is in `PCVR_Screen.log`.
+
+
 | Keys (hold Ctrl + Alt) | |
 |---|---|
 | R | Centre view |
@@ -83,6 +97,7 @@ While 3D is off it shows everything on the game's monitor, **also your desktop**
 | Flat screen in the headset | A menu is open, or 3D is off: F6. |
 | The picture lags | Lower "Render scale" or "Size", or set a frame limit. |
 | Headset at 14 fps | It fell asleep. Pick it up. |
+| The monitor is still at the VR resolution | Open PCVR Control: it puts it back. Otherwise restart the PC, or set it in Windows under Settings > System > Display. |
 | Anything else | Press **Save report** and send the file. It leaves out player names, server addresses and your Windows user name. |
 
 ---
@@ -100,6 +115,7 @@ Both programs end up in the folder `out`. For the setup, install [Inno Setup](ht
 |---|---|
 | `src/pcvr_viewer.cpp` | The viewer: OpenXR, monitor capture, drawing, head movement to OpenTrack |
 | `src/pcvr_control.cpp` | The window: checks, start and stop, settings, report |
+| `src/pcvr_screen.h` | Switches the monitor's resolution and puts it back |
 | `src/pcvr_shared.h` | What the two programs tell each other |
 | `installer` | The setup: what it installs and how it gets OpenTrack |
 | `package` | The files that go next to the programs in a release |

@@ -8,6 +8,7 @@
 # Made on each PC, may hold paths and settings of that PC
 PCVR_Viewer.ini
 PCVR_Control.ini
+PCVR_Screen_saved.txt
 *.log
 Reports/
 _backup/

@@ -27,9 +27,10 @@
 #include <utility>
 #include <vector>
 #include "pcvr_shared.h"
+#include "pcvr_screen.h"
 
 static const wchar_t* APP_TITLE = L"PCVR Control - PALEHORSE";
-static const char* APP_VERSION = "0.6.3";
+static const char* APP_VERSION = "0.6.5";
 static const wchar_t* MOD_GUID = L"6A8D57771419BE60";
 static const wchar_t* PROFILE_NAME = L"PALEHORSE VR.ini";
 static const wchar_t* OT_KEY = L"Software\\opentrack-2.3\\OrganizationDefaults";
@@ -273,7 +274,7 @@ private:
 // -------------------------------------------------------------------------------------
 enum
 {
-	ID_START = 100, ID_WITH_GAME, ID_WITH_OPENTRACK, ID_RUNTIME,
+	ID_START = 100, ID_WITH_GAME, ID_WITH_OPENTRACK, ID_RUNTIME, ID_SCREEN_VR, ID_SCREEN_AFTER,
 	ID_FIX = 120, // one per row of the checks
 	ID_QUALITY = 140, ID_EDGES, ID_EDGE_SIZE, ID_HUD, ID_HUD_SIZE, ID_SCALE, ID_LIMIT,
 	ID_SHARPEN = 160, ID_EYE_SIZE, ID_STREAM, ID_STREAM_WIDTH, ID_CALM,
@@ -302,12 +303,14 @@ static std::vector<HWND> g_modControls;
 static std::vector<std::string> g_runtimes; // manifest paths, [0] = the one Windows is set to
 static std::vector<std::string> g_runtimeNames;
 static HANDLE g_viewerProcess;
+static DWORD g_stopAt; // when STOP was pressed, 0 = it was not
 static bool g_gameRunning, g_loading, g_modDirty, g_viewerDirty, g_backedUp;
 static DWORD g_startGameAt; // START pressed: open the game as soon as the headset is there (0 = no)
 static std::wstring g_lastError;
 
 struct Slider { HWND bar, value; const wchar_t* unit; int id; };
 static std::vector<Slider> g_sliders;
+static std::vector<ScreenMode> g_screens; // what the game's monitor offers, in the order of the two lists
 
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 
@@ -441,7 +444,7 @@ static void Build()
 	g_withGame = Check(L"Open the game too", 16, 86, 180, ID_WITH_GAME);
 	g_withOpenTrack = Check(L"Open OpenTrack too", 200, 86, 200, ID_WITH_OPENTRACK);
 
-	Group(L"Checks", 112, 208);
+	Group(L"Checks", 112, 238);
 	for (int i = 0; i < ROWS; ++i)
 	{
 		int y = 134 + i * 30;
@@ -451,42 +454,94 @@ static void Build()
 	}
 	SetWindowTextW(g_rowText[ROW_RUNTIME], L"Headset software");
 	g_runtime = Combo(180, 133, 416, ID_RUNTIME, {});
+	Label(L"Monitor during VR", 58, 317, 118);
+	Combo(180, 313, 172, ID_SCREEN_VR, {});
+	Label(L"after VR", 366, 317, 54);
+	Combo(424, 313, 172, ID_SCREEN_AFTER, {});
 
-	Group(L"Picture in the game (VR mod)", 328, 190);
-	g_modNote = Label(L"", 24, 350, 572);
+	Group(L"Picture in the game (VR mod)", 358, 190);
+	g_modNote = Label(L"", 24, 380, 572);
 	auto mod = [](HWND h) { g_modControls.push_back(h); return h; };
-	Label(L"Quality", 24, 379, 130);
-	mod(Combo(160, 375, 200, ID_QUALITY, {L"Performance", L"Balanced", L"Your own video settings"}));
-	Label(L"Frame limit", 376, 379, 80);
-	mod(Combo(460, 375, 136, ID_LIMIT, {L"Your own", L"30", L"36", L"40", L"45", L"60"}));
-	mod(Check(L"Soft edges", 24, 407, 130, ID_EDGES));
-	mod(Slide(154, 408, 380, ID_EDGE_SIZE, 5, 60, L" %"));
-	mod(Check(L"HUD", 24, 435, 130, ID_HUD));
-	mod(Slide(154, 436, 380, ID_HUD_SIZE, 50, 200, L" %"));
-	Label(L"Render scale", 24, 464, 130);
-	mod(Slide(154, 464, 380, ID_SCALE, 50, 150, L" %"));
-	Label(L"Smaller soft edges cover more but look less sharp. A lower render scale is easier on the graphics card.", 24, 492, 572);
+	Label(L"Quality", 24, 409, 130);
+	mod(Combo(160, 405, 200, ID_QUALITY, {L"Performance", L"Balanced", L"Your own video settings"}));
+	Label(L"Frame limit", 376, 409, 80);
+	mod(Combo(460, 405, 136, ID_LIMIT, {L"Your own", L"30", L"36", L"40", L"45", L"60"}));
+	mod(Check(L"Soft edges", 24, 437, 130, ID_EDGES));
+	mod(Slide(154, 438, 380, ID_EDGE_SIZE, 5, 60, L" %"));
+	mod(Check(L"HUD", 24, 465, 130, ID_HUD));
+	mod(Slide(154, 466, 380, ID_HUD_SIZE, 50, 200, L" %"));
+	Label(L"Render scale", 24, 494, 130);
+	mod(Slide(154, 494, 380, ID_SCALE, 50, 150, L" %"));
+	Label(L"Smaller soft edges cover more but look less sharp. A lower render scale is easier on the graphics card.", 24, 522, 572);
 
-	Group(L"Picture in the headset, and stream", 526, 134);
-	Label(L"Sharpening", 24, 550, 130);
-	Slide(154, 550, 380, ID_SHARPEN, 0, 100, L" %");
-	Label(L"Size (next start)", 24, 578, 130);
-	Slide(154, 578, 380, ID_EYE_SIZE, 40, 120, L" %");
-	g_streamButton = Button(L"Open stream view", 24, 604, 136, ID_STREAM);
-	Combo(168, 605, 116, ID_STREAM_WIDTH, {L"1280 x 720", L"1600 x 900", L"1920 x 1080"});
-	Label(L"Calm head movement", 300, 609, 136);
-	Slide(436, 609, 98, ID_CALM, 0, 100, L" %");
-	Label(L"In OBS or Discord: capture the window \"PCVR Pilot View\". Do not minimise it.", 24, 636, 572);
+	Group(L"Picture in the headset, and stream", 556, 134);
+	Label(L"Sharpening", 24, 580, 130);
+	Slide(154, 580, 380, ID_SHARPEN, 0, 100, L" %");
+	Label(L"Size (next start)", 24, 608, 130);
+	Slide(154, 608, 380, ID_EYE_SIZE, 40, 120, L" %");
+	g_streamButton = Button(L"Open stream view", 24, 634, 136, ID_STREAM);
+	Combo(168, 635, 116, ID_STREAM_WIDTH, {L"1280 x 720", L"1600 x 900", L"1920 x 1080"});
+	Label(L"Calm head movement", 300, 639, 136);
+	Slide(436, 639, 98, ID_CALM, 0, 100, L" %");
+	Label(L"In OBS or Discord: capture the window \"PCVR Pilot View\". Do not minimise it.", 24, 666, 572);
 
-	Button(L"Centre view", 12, 670, 140, ID_CENTRE);
-	g_testButton = Button(L"Test picture", 164, 670, 140, ID_TEST);
-	Button(L"Save report", 316, 670, 140, ID_REPORT);
-	Button(L"Open folder", 468, 670, 140, ID_FOLDER);
+	Button(L"Centre view", 12, 700, 140, ID_CENTRE);
+	g_testButton = Button(L"Test picture", 164, 700, 140, ID_TEST);
+	Button(L"Save report", 316, 700, 140, ID_REPORT);
+	Button(L"Open folder", 468, 700, 140, ID_FOLDER);
 }
 
 // -------------------------------------------------------------------------------------
 // Settings <-> controls
 // -------------------------------------------------------------------------------------
+// The monitor the viewer reads: number "monitor" on the headset's graphics card, which is taken to be the largest one
+static std::wstring GameMonitor()
+{
+	std::wstring name;
+	SIZE_T most = 0;
+	IDXGIFactory1* f = nullptr;
+	if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&f))) return name;
+	IDXGIAdapter1* a;
+	for (UINT i = 0; f->EnumAdapters1(i, &a) == S_OK; ++i)
+	{
+		DXGI_ADAPTER_DESC1 d;
+		IDXGIOutput* o;
+		if (SUCCEEDED(a->GetDesc1(&d)) && SUCCEEDED(a->EnumOutputs((UINT)std::max(0, (int)GetNum(g_viewer, "monitor", 0)), &o)))
+		{
+			DXGI_OUTPUT_DESC od;
+			if (SUCCEEDED(o->GetDesc(&od)) && (name.empty() || d.DedicatedVideoMemory > most)) { name = od.DeviceName; most = d.DedicatedVideoMemory; }
+			o->Release();
+		}
+		a->Release();
+	}
+	f->Release();
+	return name;
+}
+
+// Fills both lists with what the monitor offers. A choice it does not offer right now stays in the list, so it is not lost
+static void ListScreens()
+{
+	g_screens.clear();
+	for (const ScreenMode& m : ScreenSwitch::Offered(GameMonitor())) if (m.w >= 1280 && m.h >= 720) g_screens.push_back(m);
+	const ScreenMode chosen[] = {ScreenMode::Parse(Get(g_viewer, "screen_vr")), ScreenMode::Parse(Get(g_viewer, "screen_after"))};
+	for (const ScreenMode& m : chosen) if (m.Set() && std::find(g_screens.begin(), g_screens.end(), m) == g_screens.end()) g_screens.push_back(m);
+	for (int i = 0; i < 2; ++i)
+	{
+		HWND c = Item(i ? ID_SCREEN_AFTER : ID_SCREEN_VR);
+		SendMessageW(c, CB_RESETCONTENT, 0, 0);
+		SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)(i ? L"What it was before" : L"Do not change"));
+		for (const ScreenMode& m : g_screens) SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)Widen(ScreenSwitch::Say(m)).c_str());
+		size_t at = std::find(g_screens.begin(), g_screens.end(), chosen[i]) - g_screens.begin();
+		SendMessageW(c, CB_SETCURSEL, at < g_screens.size() ? at + 1 : 0, 0);
+	}
+}
+
+static ScreenMode PickedScreen(int id)
+{
+	int pick = Pick(id);
+	return pick > 0 && pick <= (int)g_screens.size() ? g_screens[pick - 1] : ScreenMode();
+}
+
 static void LoadViewerControls()
 {
 	g_viewer = ReadValues(g_at.viewerIni);
@@ -495,6 +550,7 @@ static void LoadViewerControls()
 	SetSlider(ID_CALM, GetNum(g_viewer, "stream_smooth", 0.5) * 100);
 	int w = (int)GetNum(g_viewer, "stream_width", 1280);
 	SendMessageW(Item(ID_STREAM_WIDTH), CB_SETCURSEL, w >= 1800 ? 2 : w >= 1500 ? 1 : 0, 0);
+	ListScreens();
 }
 
 static void LoadModControls()
@@ -553,7 +609,8 @@ static void SaveViewerControls()
 	Values v = {
 		{"sharpen", Num(Pos(ID_SHARPEN) * 0.01, 2)}, {"render_scale", Num(Pos(ID_EYE_SIZE) * 0.01, 2)},
 		{"stream_smooth", Num(Pos(ID_CALM) * 0.01, 2)}, {"stream_width", std::to_string(widths[std::max(0, Pick(ID_STREAM_WIDTH))])},
-		{"runtime", run > 0 && run < (int)g_runtimes.size() ? g_runtimes[run] : ""}};
+		{"runtime", run > 0 && run < (int)g_runtimes.size() ? g_runtimes[run] : ""},
+		{"screen_vr", PickedScreen(ID_SCREEN_VR).Key()}, {"screen_after", PickedScreen(ID_SCREEN_AFTER).Key()}};
 	if (!ChangeValues(g_at.viewerIni, v)) g_lastError = L"The viewer's settings could not be saved. Is the folder write-protected?";
 	g_viewer = ReadValues(g_at.viewerIni);
 	if (g_link.Alive()) InterlockedOr(&g_link.d->command, PCVR_CMD_RELOAD);
@@ -730,9 +787,35 @@ static bool ViewerRunning()
 	return g_viewerProcess && WaitForSingleObject(g_viewerProcess, 0) == WAIT_TIMEOUT;
 }
 
+static const DWORD STOP_MS = 10000; // longer than the headset software ever takes to let go
+
+// The viewer puts the monitor back before it ends. Windows tells every window about the new resolution and waits for the
+// answers, so this one has to keep answering meanwhile. Clicks and the timer wait until afterwards.
+// A viewer stuck in headset software that hangs is ended
+static void WaitForViewer()
+{
+	if (!g_viewerProcess) return;
+	for (ULONGLONG end = GetTickCount64() + STOP_MS, now; (now = GetTickCount64()) < end;)
+	{
+		if (MsgWaitForMultipleObjects(1, &g_viewerProcess, FALSE, (DWORD)(end - now), QS_SENDMESSAGE) == WAIT_OBJECT_0) return;
+		MSG m;
+		PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+	}
+	TerminateProcess(g_viewerProcess, 1);
+	WaitForSingleObject(g_viewerProcess, 2000);
+}
+
+// The same while this window stays open
+static void EndStuckViewer()
+{
+	if (!ViewerRunning()) g_stopAt = 0;
+	else if (g_stopAt && g_viewerProcess && GetTickCount() - g_stopAt > STOP_MS) TerminateProcess(g_viewerProcess, 1);
+}
+
 static bool StartViewer(const wchar_t* mode)
 {
 	g_lastError.clear();
+	g_stopAt = 0;
 	if (!Exists(g_at.viewerExe)) { g_lastError = L"PCVR_Viewer.exe is missing. It has to be in the same folder as this program."; return false; }
 	if (g_viewerDirty) SaveViewerControls();
 	if (g_viewerProcess) { CloseHandle(g_viewerProcess); g_viewerProcess = nullptr; }
@@ -751,6 +834,17 @@ static bool StartViewer(const wchar_t* mode)
 	CloseHandle(pi.hThread);
 	g_viewerProcess = pi.hProcess;
 	return true;
+}
+
+// The viewer puts the monitor back itself. This is for one that crashed or was ended, now or before the PC was last used
+static void MonitorBack()
+{
+	static bool tried;
+	ScreenSwitch s(g_at.dir);
+	if (!s.Pending()) { tried = false; return; }
+	if (tried || FindProcess(L"PCVR_Viewer.exe")) return;
+	tried = !s.Back("The viewer ended without doing it");
+	if (tried) g_lastError = L"The monitor could not be set back. Do it in Windows: Settings > System > Display.";
 }
 
 static void OpenGame()
@@ -774,6 +868,7 @@ static void OpenGame()
 static void Stop()
 {
 	g_startGameAt = 0;
+	if (!g_stopAt) g_stopAt = GetTickCount() | 1;
 	if (g_link.Alive()) InterlockedOr(&g_link.d->command, PCVR_CMD_QUIT);
 	// Still waiting for headset software that does not answer: end our own viewer, nothing is lost
 	else if (g_viewerProcess && WaitForSingleObject(g_viewerProcess, 0) == WAIT_TIMEOUT) TerminateProcess(g_viewerProcess, 1);
@@ -898,6 +993,7 @@ static void SaveReport()
 	add("VR mod settings.cfg", g_at.modCfg);
 	add("PCVR_Viewer.ini", g_at.viewerIni);
 	add("PCVR_Control.ini", g_at.ownIni);
+	out += "\r\n[Monitor log, end]\r\n" + (ReadAll(g_at.dir + L"\\PCVR_Screen.log", text) ? Tail(Lines(text), 40) : "(not found)\r\n");
 
 	out += "\r\n[Viewer log, start and end]\r\n";
 	if (ReadAll(g_at.viewerLog, text))
@@ -971,6 +1067,8 @@ static void Refresh()
 	if (!g_link.d) g_link.Open(false);
 	bool alive = g_link.Alive(), running = ViewerRunning();
 	const CvrShared* d = g_link.d;
+	EndStuckViewer();
+	MonitorBack();
 	if (was && !g_gameRunning) { g_loading = true; LoadModControls(); g_loading = false; ShowSliderValues(); }
 
 	// Headline
@@ -1002,6 +1100,7 @@ static void Refresh()
 	EnableWindow(Item(ID_CENTRE), alive);
 	SetText(g_testButton, alive && d->testPicture ? L"Back to the game" : L"Test picture");
 	EnableWindow(g_runtime, !running);
+	for (int id : {ID_SCREEN_VR, ID_SCREEN_AFTER}) if ((IsWindowEnabled(Item(id)) != 0) == running) EnableWindow(Item(id), !running);
 
 	// The game follows once the headset is there
 	if (g_startGameAt)
@@ -1046,7 +1145,10 @@ static void Refresh()
 	dm.dmSize = sizeof dm;
 	EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm);
 	int mw = alive && d->monitorW ? d->monitorW : (int)dm.dmPelsWidth, mh = alive && d->monitorH ? d->monitorH : (int)dm.dmPelsHeight;
-	swprintf(b, 512, L"Monitor: %d x %d. %ls", mw, mh, mh >= 2160 ? L"Good" : mh >= 1440 ? L"Works. 3840 x 2160 is sharper" : L"Works, but the picture is coarse");
+	ScreenMode vr = PickedScreen(ID_SCREEN_VR);
+	if (!running && vr.Set() && (vr.w != dm.dmPelsWidth || vr.h != dm.dmPelsHeight))
+		swprintf(b, 512, L"Monitor: %d x %d. START switches it to %lu x %lu", mw, mh, vr.w, vr.h);
+	else swprintf(b, 512, L"Monitor: %d x %d. %ls", mw, mh, mh >= 2160 ? L"Good" : mh >= 1440 ? L"Works. 3840 x 2160 is sharper" : L"Works, but the picture is coarse");
 	SetRow(ROW_MONITOR, mh >= 1440 ? MARK_OK : MARK_LOOK, b);
 
 	// The mod writes the same file while the game runs
@@ -1070,7 +1172,7 @@ static void Refresh()
 static void Changed(int id)
 {
 	if (g_loading) return;
-	bool mod = id >= ID_QUALITY && id <= ID_LIMIT, viewer = id == ID_RUNTIME || (id >= ID_SHARPEN && id <= ID_CALM && id != ID_STREAM);
+	bool mod = id >= ID_QUALITY && id <= ID_LIMIT, viewer = id == ID_RUNTIME || id == ID_SCREEN_VR || id == ID_SCREEN_AFTER || (id >= ID_SHARPEN && id <= ID_CALM && id != ID_STREAM);
 	g_modDirty |= mod;
 	g_viewerDirty |= viewer;
 	ShowSliderValues();
@@ -1148,11 +1250,13 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
 	}
 
 	case WM_CLOSE:
-		if (g_link.Alive())
+		if (ViewerRunning())
 		{
 			if (!Ask(L"The headset picture stops when this window closes. The game keeps running.\n\nClose?")) return 0;
 			Stop();
+			WaitForViewer();
 		}
+		MonitorBack();
 		if (g_modDirty) SaveModControls();
 		if (g_viewerDirty) SaveViewerControls();
 		DestroyWindow(h);
@@ -1219,7 +1323,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int)
 	ShowSliderValues();
 	g_loading = false;
 
-	RECT r = {0, 0, S(620), S(708)};
+	RECT r = {0, 0, S(620), S(738)};
 	AdjustWindowRect(&r, style, FALSE);
 	SetWindowPos(g_wnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
 	Refresh();

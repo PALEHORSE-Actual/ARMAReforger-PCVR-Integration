@@ -1,5 +1,5 @@
 PCVR - Arma Reforger in a VR headset, in real 3D and with head look
-PALEHORSE, version 0.6.3 (27 December 2026). Test version.
+PALEHORSE, version 0.6.5 (28 December 2026). Test version.
 
 
 WHAT IT IS
@@ -13,6 +13,7 @@ WHAT YOU NEED
   - Windows 10 or 11 and a headset that works with PC games: Pimax, or anything SteamVR, Meta Quest Link, Virtual Desktop
     or Varjo supports. Only the Pimax 8KX has been tested so far.
   - The game's monitor plugged into the same graphics card as the headset. 3840 x 2160 is best, 2560 x 1440 works.
+    PCVR Control can switch the resolution for you, see MONITOR RESOLUTION.
   - OpenTrack (free). PCVR Setup installs it and sets it up: https://github.com/opentrack/opentrack/releases
   - PALEHORSE - VR MOD on the server you join. Your game downloads it by itself.
 
@@ -23,6 +24,17 @@ FIRST START
   3. Press START. The headset picture starts, then the game opens.
   4. In the game, sit down or stand still and press F6 for 3D. Look straight ahead and press "Centre view" if needed.
   The first start measures the headset. The VR mod uses that from the next time 3D goes on (press F6 twice).
+
+
+MONITOR RESOLUTION
+  A sharper picture in the headset needs a high resolution on the monitor, but other games run faster on a lower one.
+  Monitor during VR  START switches the game's monitor to this. "Do not change" leaves it alone.
+  after VR           What it goes back to. "What it was before" is right for most people.
+  It goes back when you press STOP, close PCVR Control or the headset picture ends by itself. If both programs were ended by
+  force, open PCVR Control once. Restarting the PC puts it back too, because the VR resolution is never saved in Windows.
+  Close the game before you press STOP. Otherwise its window may keep the higher resolution.
+  No 3840 x 2160 in the list on a 2560 x 1440 monitor: switch on Virtual Super Resolution (AMD) or DSR (NVIDIA) in the
+  graphics driver, then open PCVR Control again.
 
 
 BATTLEYE
@@ -37,6 +49,7 @@ IF SOMETHING IS WRONG
   Flat screen in the headset  A menu is open, or 3D is off: F6.
   Picture lags                Lower "Render scale" or "Size", or set a frame limit of a third or half of the headset's rate.
   Headset at 14 fps           It fell asleep. Pick it up.
+  Monitor still at VR size    Open PCVR Control: it puts it back. Otherwise restart the PC, or use Windows Settings > Display.
   Windows warns about the exe It is not signed. That is normal for a program nobody has bought a certificate for.
   Anything else               Press "Save report" and send the file. It holds settings, versions and errors, but no player
                               names, no server addresses and no Windows user name.
@@ -56,5 +69,7 @@ STREAMING
 FILES
   PCVR_Viewer.ini, PCVR_Control.ini   settings
   PCVR_Viewer.log                    what happened last time
+  PCVR_Screen.log                    when the monitor's resolution was switched
+  PCVR_Screen_saved.txt              only there while it is switched: what to go back to
   Reports\                          saved reports
   The game's folder gets one file: profile\PalehorseVR\headset.cfg (what your headset shows, for the VR mod).

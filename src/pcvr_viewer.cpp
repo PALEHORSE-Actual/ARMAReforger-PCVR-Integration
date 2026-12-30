@@ -53,7 +53,7 @@
 #include "pcvr_shared.h"
 #include "pcvr_screen.h"
 
-static const char* PCVR_VERSION = "0.7.1";
+static const char* PCVR_VERSION = "0.7.2";
 
 // -------------------------------------------------------------------------------------
 // Logging
@@ -1938,7 +1938,7 @@ struct Hands
 	XrAction press = XR_NULL_HANDLE, a = XR_NULL_HANDLE, b = XR_NULL_HANDLE;
 	XrPath side[2] = {};
 	XrSpace aimSpace[2] = {}, gripSpace[2] = {};
-	HANDLE file = INVALID_HANDLE_VALUE;
+	std::wstring path;
 	float out[32] = {};
 	int count = 0, written = 0, tracked = 0;
 	bool ready = false, seen[2] = {};
@@ -2013,21 +2013,30 @@ struct Hands
 		DWORD at = profile.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(profile.c_str());
 		if (at == INVALID_FILE_ATTRIBUTES || !(at & FILE_ATTRIBUTE_DIRECTORY)) return;
 		CreateDirectoryW((profile + L"\\PalehorseVR").c_str(), nullptr);
-		// "Temporary" keeps it in memory, so 90 updates a second do not wear out the disk
-		file = CreateFileW((profile + L"\\PalehorseVR\\hands.cfg").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-			CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-		if (file == INVALID_HANDLE_VALUE) Log("Controllers: hands.cfg could not be written.");
+		path = profile + L"\\PalehorseVR\\hands.cfg";
+		if (!WriteOnce(true)) Log("Controllers: hands.cfg could not be written.");
+	}
+
+	// Open only for the moment of writing: the game cannot open a file for reading that another program holds open for
+	// writing. If the game reads right now, this update is left out and the next one follows in a hundredth of a second.
+	// "Temporary" keeps it in memory, so 90 updates a second do not wear out the disk
+	bool WriteOnce(bool fresh)
+	{
+		HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+			fresh ? CREATE_ALWAYS : OPEN_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+		if (file == INVALID_HANDLE_VALUE) return false;
+		DWORD n = 0;
+		bool ok = WriteFile(file, out, sizeof out, &n, nullptr) && n == sizeof out;
+		CloseHandle(file);
+		return ok;
 	}
 
 	void Send()
 	{
-		if (file == INVALID_HANDLE_VALUE || (tracked == 0 && written == 0)) return;
+		if (path.empty() || (tracked == 0 && written == 0)) return;
 		count = (count + 1) & 0xFFFF;
 		out[0] = 9801.0f; out[1] = out[31] = (float)count; out[2] = (float)tracked;
-		OVERLAPPED start = {};
-		DWORD n = 0;
-		WriteFile(file, out, sizeof out, &n, &start);
-		written = tracked;
+		if (WriteOnce(false)) written = tracked;
 	}
 
 	void Update(XrSession session, XrSpace room, XrTime when, const Quat& refQ, const Vec3& refP, const Vec3& headPos)
@@ -2086,8 +2095,6 @@ struct Hands
 	{
 		tracked = 0;
 		Send();
-		if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
-		file = INVALID_HANDLE_VALUE;
 	}
 };
 

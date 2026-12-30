@@ -31,7 +31,7 @@
 #include "pcvr_screen.h"
 
 static const wchar_t* APP_TITLE = L"PCVR Control - PALEHORSE";
-static const char* APP_VERSION = "0.7.3";
+static const char* APP_VERSION = "0.7.4";
 static const wchar_t* MOD_GUID = L"6A8D57771419BE60";
 static const wchar_t* PROFILE_NAME = L"PALEHORSE VR.ini";
 static const wchar_t* OT_KEY = L"Software\\opentrack-2.3\\OrganizationDefaults";

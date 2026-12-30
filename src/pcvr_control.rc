@@ -13,9 +13,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "PALEHORSE"
       VALUE "FileDescription", "PCVR Control"
-      VALUE "FileVersion", "0.7.3"
+      VALUE "FileVersion", "0.7.4"
       VALUE "ProductName", "PCVR Viewer"
-      VALUE "ProductVersion", "0.7.3"
+      VALUE "ProductVersion", "0.7.4"
     END
   END
   BLOCK "VarFileInfo"

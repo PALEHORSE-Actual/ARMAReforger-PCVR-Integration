@@ -1,5 +1,5 @@
 PCVR - Arma Reforger in a VR headset, in real 3D and with head look
-PALEHORSE, version 0.7.3 (30 December 2026). Test version.
+PALEHORSE, version 0.7.4 (30 December 2026). Test version.
 
 
 WHAT IT IS

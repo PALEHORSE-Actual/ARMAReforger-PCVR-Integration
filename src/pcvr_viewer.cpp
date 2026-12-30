@@ -53,7 +53,7 @@
 #include "pcvr_shared.h"
 #include "pcvr_screen.h"
 
-static const char* PCVR_VERSION = "0.7.3";
+static const char* PCVR_VERSION = "0.7.4";
 
 // -------------------------------------------------------------------------------------
 // Logging
@@ -859,6 +859,13 @@ static const char* kScreenHlsl =
 	"    float2 u = ddx(t.xy) * 0.25f, v = ddy(t.xy) * 0.25f;\n"
 	"    s = lerp(s, (At(c + u + v) + At(c + u - v) + At(c - u + v) + At(c - u - v)) * 0.25f, small);\n"
 	"  }\n"
+	// Mouse pointer in a menu: a white arrow with a black edge, its tip at fe.zw - 1. The unit is the arrow's length
+	"  if (fe.z > 0.0f) {\n"
+	"    float2 o = (t.xy - fe.zw + 1.0f) / fx.xy * (fx.y / 0.03f);\n"
+	"    float along = dot(o, float2(0.3827f, 0.9239f)), side = abs(dot(o, float2(0.9239f, -0.3827f)));\n"
+	"    float edge = max((side - 0.4142f * along) * 0.9239f, (along - 0.74f - 0.48f * side) * 0.9015f), soft = max(length(ddx(o)), length(ddy(o)));\n"
+	"    s = lerp(s, saturate(-(edge + 0.07f) / soft + 0.5f).xxx, saturate(0.5f - edge / soft));\n"
+	"  }\n"
 	"  float2 g = float2(1.0f, 1.0f);\n"
 	"  if (fe.x > 0.0f) g = smoothstep(0.0f, 1.0f, saturate(min(t.zw, 1.0f - t.zw) / fe.xy));\n"
 	"  return float4(s, g.x * g.y);\n"
@@ -870,7 +877,7 @@ struct ScreenConstants
 	float uv[4][4];
 	float lim[4];    // u min, v min, u max, v max (keeps the filter inside this eye's half)
 	float fx[4];     // one texel across, one texel down, sharpening strength, contrast (the last two only in the finishing pass)
-	float fe[4];     // width of the soft edge as a fraction of the tile: across, down (0 = hard edge)
+	float fe[4];     // width of the soft edge as a fraction of the tile: across, down (0 = hard edge). Then the mouse pointer + 1 (0 = none)
 };
 
 // Part of the captured picture, in pixels
@@ -1393,7 +1400,7 @@ struct Capture
 	int front = 0;
 	TagReader reader;
 	FrameTag tag;      // tag of the picture being shown
-	int deskW = 0, deskH = 0;
+	int deskX = 0, deskY = 0, deskW = 0, deskH = 0;
 	int cx = 0, cy = 0, cw = 0, ch = 0;
 	DWORD lastRetry = 0;
 	uint64_t frames = 0;
@@ -1437,6 +1444,7 @@ struct Capture
 		out->Release();
 		if (FAILED(hr))
 			return false;
+		deskX = od.DesktopCoordinates.left; deskY = od.DesktopCoordinates.top;
 		deskW = od.DesktopCoordinates.right - od.DesktopCoordinates.left;
 		deskH = od.DesktopCoordinates.bottom - od.DesktopCoordinates.top;
 		cx = cfg.crop_x; cy = cfg.crop_y;
@@ -1462,6 +1470,19 @@ struct Capture
 	}
 
 	SourceTex& Picture() { return pic[front]; }
+
+	// Where the mouse pointer is in the picture, 0 to 1 across and down. Windows leaves it out of the captured picture.
+	// False while the game hides it or it is on another monitor
+	bool Pointer(float& u, float& v) const
+	{
+		CURSORINFO ci = {};
+		ci.cbSize = sizeof ci;
+		if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING))
+			return false;
+		u = (ci.ptScreenPos.x - deskX - cx + 0.5f) / cw;
+		v = (ci.ptScreenPos.y - deskY - cy + 0.5f) / ch;
+		return u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f;
+	}
 
 	// Shows the newest desktop picture together with its tag. Returns true when a new one went up. Never blocks.
 	bool Update()
@@ -2911,6 +2932,8 @@ int main()
 			const double d2r = 3.14159265358979 / 180.0;
 			bool layered = sbs && !menu && tagged && tag.layered;
 			bool drawn = true;
+			float mouseU = 0, mouseV = 0;
+			bool mouse = menu && cap.Pointer(mouseU, mouseV);
 			for (int e = 0; e < 2; ++e)
 			{
 				int idx = sc[e].Acquire();
@@ -2974,6 +2997,7 @@ int main()
 					out.y = std::sin(half); out.w = std::cos(half);
 					BuildScreen(k, c, width, height, eyeQ[e], eyeP[e], lv[e].fov, tile, src.w, src.h, QMul(turn, out), topRows, 0.0,
 						game && cfg.steady ? 4.0 : 1.0);
+					if (mouse) { k.fe[2] = mouseU + 1.0f; k.fe[3] = mouseV + 1.0f; }
 					screen.Draw(ctx, sc[e].rtvs[idx], eyeW, eyeH, shown, k, true);
 				}
 				sc[e].ReleaseImage();

@@ -114,7 +114,7 @@ While 3D is off it shows everything on the game's monitor, **also your desktop**
 | Head look goes the wrong way | OpenTrack: Options > Output, invert that axis. |
 | Flat screen in the headset | A menu is open, or 3D is off: F6. |
 | The picture lags | Lower "VR render scale" in the game, or "Size" in PCVR Control, or set a frame limit. |
-| The view is off to one side | Look straight ahead and press **Centre view**. |
+| The view is off to one side | Look straight ahead and press **Centre view**, or bind **VR Centre View** in the game (Settings > Keybindings, VR mod 0.7.1 or newer). **VR Set Centre** also keeps the camera position you have at that moment as the centre. |
 | Headset at 14 fps | It fell asleep. Pick it up. |
 | The monitor is still at the VR resolution | Open PCVR Control: it puts it back. Otherwise restart the PC, or set it in Windows under Settings > System > Display. |
 | Anything else | Press **Save report** and send the file. It leaves out player names, server addresses and your Windows user name. |

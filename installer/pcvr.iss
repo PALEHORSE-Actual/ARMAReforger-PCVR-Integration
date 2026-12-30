@@ -6,7 +6,7 @@
 ;   SHA-256 fingerprint is the one below.
 ; - Somebody who has OpenTrack already keeps it: nothing is downloaded, no second copy, and their own profiles stay as they are.
 
-#define AppVer "0.7.0"
+#define AppVer "0.7.1"
 #define OtVer "2026.1.0"
 #ifndef OtUrl
   #define OtUrl "https://github.com/opentrack/opentrack/releases/download/opentrack-" + OtVer + "/opentrack-" + OtVer + "-win32-setup.exe"

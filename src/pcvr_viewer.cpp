@@ -53,7 +53,7 @@
 #include "pcvr_shared.h"
 #include "pcvr_screen.h"
 
-static const char* PCVR_VERSION = "0.7.0";
+static const char* PCVR_VERSION = "0.7.1";
 
 // -------------------------------------------------------------------------------------
 // Logging
@@ -616,6 +616,31 @@ static Vec3 QRotate(const Quat& q, const Vec3& v)
 	Vec3 o; o.x = r.x; o.y = r.y; o.z = r.z;
 	return o;
 }
+
+// Where the flat menu screen stands: ahead of the player and level, at the heading they had when the menu opened. It stays
+// there, so all of it can be looked at, and comes to the front again when they have turned away from it. "Straight ahead" of
+// the last recentre is no help: the headset may still have been on the desk then, and the menu ends up behind the player.
+struct MenuPlace
+{
+	bool open = false;
+	double heading = 0.0;
+
+	// Turn of the screen as the head sees it. head = the head's turn since the last recentre
+	Quat Turn(const Quat& head)
+	{
+		Vec3 f; f.z = -1.0;
+		f = QRotate(head, f);
+		double level = f.x * f.x + f.z * f.z;
+		double now = std::atan2(-f.x, -f.z);
+		double away = std::fabs(std::remainder(now - heading, 6.283185307179586));
+		// Looking almost straight up or down says nothing about the heading
+		if (!open || (level > 0.1 && away > 1.05)) // 60 degrees, the screen reaches about 46 to each side
+			heading = level > 0.02 ? now : 0.0;
+		open = true;
+		Quat place; place.y = std::sin(heading * 0.5); place.w = std::cos(heading * 0.5);
+		return QMul(QConj(head), place);
+	}
+};
 
 // Rotation matrix (column-vector convention, m[row][col]) from a unit quaternion
 static void QToMatrix(const Quat& q, double m[3][3])
@@ -2468,6 +2493,7 @@ int main()
 	Quat headNow;                 // head turn since the last recentre, for the picture about to be shown
 	FrameTag tag;                 // tag of the picture being shown
 	bool tagEver = false;         // the VR mod has been seen in this run
+	MenuPlace menuPlace;          // where the flat screen stands while a menu is open
 	int tagMissing = 0;           // new pictures in a row without a tag
 	struct Sent { DWORD t; double a[3]; };
 	std::vector<Sent> sent(256);  // recent head angles, to measure how old the picture is
@@ -2694,6 +2720,7 @@ int main()
 				refP = p; haveRef = true;
 				if (recenter) Log("Head pose recentred.");
 				recenter = false;
+				menuPlace.open = false;
 			}
 			Quat rq = QMul(QConj(refQ), q);
 			headNow = rq;
@@ -2829,11 +2856,12 @@ int main()
 			bool sbs = cfg.mode != MODE_FLAT;
 			bool menu = cfg.mode == MODE_SBS && tagEver && tagMissing >= 3;
 			bool tagged = tag.valid && (cfg.mode == MODE_SBS || selfTest);
+			if (!menu) menuPlace.open = false;
 			Quat turn;
 			if (menu)
 			{
 				sbs = false;
-				turn = QConj(headNow);
+				turn = menuPlace.Turn(headNow);
 			}
 			else if (tagged && cfg.steady)
 			{

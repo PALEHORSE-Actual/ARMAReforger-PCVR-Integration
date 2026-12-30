@@ -1,5 +1,5 @@
 PCVR - Arma Reforger in a VR headset, in real 3D and with head look
-PALEHORSE, version 0.7.0 (30 December 2026). Test version.
+PALEHORSE, version 0.7.1 (30 December 2026). Test version.
 
 
 WHAT IT IS
@@ -60,7 +60,9 @@ IF SOMETHING IS WRONG
   Picture but no head look    OpenTrack must be tracking (see the checks). If it is, restart the game.
   Head look the wrong way     In OpenTrack: Options > Output, invert that axis.
   Flat screen in the headset  A menu is open, or 3D is off: F6.
-  View off to one side        Look straight ahead and press "Centre view".
+  View off to one side        Look straight ahead and press "Centre view", or bind "VR Centre View" in the game
+                              (key bindings, VR mod 0.7.1 or newer). "VR Set Centre" also keeps the camera position
+                              you have at that moment as the centre.
   Picture lags                Lower "Render scale" or "Size", or set a frame limit of a third or half of the headset's rate.
   Headset at 14 fps           It fell asleep. Pick it up.
   Monitor still at VR size    Open PCVR Control: it puts it back. Otherwise restart the PC, or use Windows Settings > Display.

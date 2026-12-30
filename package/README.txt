@@ -45,8 +45,8 @@ PICTURE AND HEAD MOVEMENT
                      memory. Higher is heavier on the graphics card.
   Leaning            Moves the camera in the game as far as your head really moves, within limits (VR mod 0.7.0 or newer).
                      OpenTrack must pass X, Y and Z on, as PCVR Setup sets it up.
-  Zoom               Hold the game's focus button in 3D: the sharp middle is magnified, the edges stay as they are. Off, 1.5x, 2x
-                     or 3x in the game under Settings > VR.
+  Zoom               Hold the game's focus button in 3D: the sharp middle is magnified, the edges stay as they are. 1x to 5x,
+                     set in the game under Settings > VR (4x and 5x: VR mod 0.7.1 or newer).
   VR controllers     Experimental and off unless you switch it on in the game under Settings > VR. On foot only.
 
 

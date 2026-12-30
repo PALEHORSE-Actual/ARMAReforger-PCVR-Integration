@@ -72,7 +72,7 @@ In PCVR Control:
 In the game, under Settings > VR (needs mod version 0.7.0 or newer):
 
 - **Leaning moves the camera** as far as your head really moves, within limits.
-- **Zoom on the focus button**: hold it in 3D and the sharp middle is magnified 1.5x, 2x or 3x. The edges stay as they are.
+- **Zoom on the focus button**: hold it in 3D and the sharp middle is magnified, up to 5x. The edges stay as they are.
 - **Aim with VR controllers (experimental)**: off unless you switch it on. A first version for on foot only.
 
 ### Monitor resolution
